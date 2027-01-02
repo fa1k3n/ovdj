@@ -633,6 +633,16 @@ pub struct Hashed {
     pub hash: String,
 }
 
+/// As OWASP has it for PBKDF2 with SHA-256; it takes a Raspberry Pi 4 about a second.
+pub const ROUNDS: u32 = 600_000;
+
+impl Hashed {
+    /// What the password of a user that there is not is compared with: it takes as long, and nothing is it.
+    pub fn nobodys() -> Hashed {
+        Hashed { rounds: ROUNDS, salt: "00".repeat(16), hash: "00".repeat(32) }
+    }
+}
+
 impl std::fmt::Debug for Hashed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Hashed")

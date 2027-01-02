@@ -1273,7 +1273,7 @@ function main() {
   function deviceSays(d) {
     const lends = 'left' in d, over = lends && d.left !== null && d.left <= 0, min = Math.ceil((d.left || 0) / 60);
     const left = stays(d) ? tr('Stays') : d.left === null ? tr('Kept') : over ? tr('Until it disconnects') : min >= 60 ? tr('{h} h {n} min left', { h: Math.floor(min / 60), n: min % 60 }) : tr('{n} min left', { n: min });
-    const how = over ? tr('Its 6 hours are over') : d.way === 'password' ? tr('Engine password') : d.way === 'pin' ? tr('PIN')
+    const how = over ? tr('Its 6 hours are over') : d.user ? tr('Password, as {user}', d) : d.way === 'password' ? tr('Engine password') : d.way === 'pin' ? tr('PIN')
       : d.way === 'code' ? d.by ? tr('QR code, from {by}', d) : tr('QR code') : '';
     const where = isMe(d) ? tr('This device') : d.connected ? '' : d.away >= 0 ? tr('Last here {n} min ago', { n: Math.ceil(d.away / 60) }) : tr('Not connected');
     return [[roleName(roleOf(d)), left].join(' · '), [where, how].filter(Boolean).join(' · ')];
@@ -1286,7 +1286,7 @@ function main() {
       const open = o.menu === d.name, may = !stays(d), is = roleOf(d);
       return `<div class="dev${d.connected ? ' in' : ''}"><div><b>${esc(d.name)}</b>${deviceSays(d).filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>`
         + `<button type="button" class="devcog" data-cog="${esc(d.name)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(tr('Settings of {name}', d))}">${COG}</button>`
-        + (open ? `<div class="devmenu" role="menu">${knowsRoles ? `<small>${tr('Role')}</small>${[...ROLES].reverse().map(r => `<button type="button" role="menuitemradio" aria-checked="${r === is}" data-torole="${r}">${roleName(r)}</button>`).join('')}<hr>` : ''}${may ? `<button type="button" role="menuitem" data-keep="${d.left === null ? 'OFF' : 'ON'}">${d.left === null ? tr('Do not keep') : tr('Keep this device')}</button>` : ''}<button type="button" role="menuitem" data-forget="1">${tr('Forget…')}</button></div>` : '') + '</div>';
+        + (open ? `<div class="devmenu" role="menu">${knowsRoles && !d.user ? `<small>${tr('Role')}</small>${[...ROLES].reverse().map(r => `<button type="button" role="menuitemradio" aria-checked="${r === is}" data-torole="${r}">${roleName(r)}</button>`).join('')}<hr>` : ''}${may ? `<button type="button" role="menuitem" data-keep="${d.left === null ? 'OFF' : 'ON'}">${d.left === null ? tr('Do not keep') : tr('Keep this device')}</button>` : ''}<button type="button" role="menuitem" data-forget="1">${tr('Forget…')}</button></div>` : '') + '</div>';
     }).join(''));
     $('devsays').textContent = !o.list ? tr('Asking {product}…', NAMES) : o.list.some(d => 'left' in d) ? tr('A Volunteer or a Viewer is forgotten after 6 hours, but never while it is in use.') : '';
     drawAsk();

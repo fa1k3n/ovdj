@@ -1,6 +1,7 @@
 #include "ovcpline.h"
 
 #include <QJsonDocument>
+#include <QRegularExpression>
 
 namespace OvcpLine {
 
@@ -67,6 +68,11 @@ bool validReq(const QString &id) {
         if (!(c.isDigit() && c.unicode() < 128) && !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) && c != '-' && c != '_')
             return false;
     return true;
+}
+
+QString refusalReason(const QString &head) {
+    static const QRegularExpression before("^(\\d+ )?(\\S+ (ERROR|FAILED) ?)?");
+    return QString(head).remove(before);
 }
 
 } // namespace OvcpLine

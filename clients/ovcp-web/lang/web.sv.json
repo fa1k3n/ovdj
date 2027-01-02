@@ -694,6 +694,7 @@
   "Let in for 6 hours.": "Släpps in i 6 timmar.",
   "Stays": "Stannar",
   "Engine password": "Engines lösenord",
+  "Password, as {user}": "Lösenord, som {user}",
   "QR code, from {by}": "QR-kod, från {by}",
   "Role": "Roll",
   "A Volunteer or a Viewer is forgotten after 6 hours, but never while it is in use.": "En Volontär eller Tittare glöms efter 6 timmar, men aldrig medan enheten används.",

@@ -2266,9 +2266,9 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 
 ### G2. Play from a phone **[HW]**
 
-Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18, RP-238, RP-239, DC-194, DC-195, SEC-16, SEC-17, SEC-20
+Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18, RP-238, RP-239, DC-194, DC-195, SEC-16, SEC-17, SEC-20, RP-245, DC-199, SEC-71
 Needs: G1. The Pi, its sound card and a phone. The box's display if there is one. A laptop from step 6, and one more computer with OV DJ Desktop
-for steps 8 and 9.
+for steps 8, 9 and 11.
 
 1. Pull the power, wait 10 seconds and plug it in. → After about a minute the phone finds the network **OV DJ**.
 2. Join it with the password: the display shows it in turn with **Ready**, and it is the one on the label. Open <http://ovdj.local>. If that
@@ -2283,9 +2283,12 @@ for steps 8 and 9.
 7. With a display: press the button on the front once, point another phone's camera at the code on the display, from 5 to 10 cm, and open the link. → It is in, with no PIN, and the display says which
    phone it is (#764). Do it with an iPhone and with an Android phone, and send a photo of the display. A phone that cannot read it can type the PIN beside it.
 8. On the laptop, in **Setup › OV DJ Engine**, choose an **Engine password**: first `password1`. → It is refused. Then one of your own. → **Set**. Take another computer with OV DJ Desktop, connect it to
-   `ovdj.local`, press **Use the password instead** and write it. → It is in without a PIN, and in the list as **Admin**, **Stays**. Connect it to the box on the venue's network too, after G4: the password works there.
+   `ovdj.local`, press **Use the password instead** and write it under **Password**, with no user. → It is in without a PIN, and in the list as **Admin**, **Stays**. Connect it to the box on the venue's network too, after G4: the password works there.
 9. Write a wrong password six times on that computer. → It is closed for a while, and **Use a PIN instead** works.
 10. Let a phone in with a PIN and use it past 6 hours, or leave it in the list with its page open. → It is not thrown out: **Until it disconnects**. Close the page and wait 20 minutes. → It is gone from the list, and asks for a PIN.
+11. On the laptop, in **Setup › OV DJ Engine**, press **Add a user**: a name, a password and **DJ**. On the other computer, in **Setup › OV DJ Engine**, press **Log in as somebody else** and write them. → It is a **DJ** there,
+    and the laptop's list says **Password, as** the name. On the laptop, give the user a new password under the cog. → The other computer is out at once, and comes in with the new one. There, press **Change my password**. → It asks for the old one
+    too, and the computer stays in. Remove the user. → The computer is out. `sudo journalctl | grep ", by "` has each of these, with who did it, and no password.
 
 ### G3. Another Wi-Fi name and password **[HW]**
 

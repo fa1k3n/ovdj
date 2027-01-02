@@ -229,7 +229,7 @@ CLAUSE: EN 18031-1 6.2.1; EN 18031-1 6.2.5; EN 18031-1 6.5
 ISSUES: #763, #664
 DECISION: 0016
 TITLE: The Engine password
-STATEMENT: OV DJ Desktop can pair with a password that is set at the first start or in Setup, without anybody at the box, and is then an Admin until it is forgotten. The password is taken only on Desktop's encrypted connection, never from a web page. Emptying the box clears it.
+STATEMENT: OV DJ Desktop can pair with a password that is set at the first start or in Setup, without anybody at the box, and is then an Admin until it is forgotten, or the password is changed. The password is taken only on Desktop's encrypted connection, never from a web page. Emptying the box clears it.
 CARRIED_OUT_BY: RP-239, DC-195
 VERIFIED_BY: ovcp/tests/server.rs (the_password_lets_a_desktop_in_by_its_own_port_alone); clients/qt/tests/robot/suites/63_devices.robot; G2 step 8
 
@@ -242,9 +242,22 @@ CLAUSE: EN 18031-1 6.2.6; EN 18031-2 6.6
 ISSUES: #763
 DECISION: 0016
 TITLE: Guessing the Engine password
-STATEMENT: Five wrong Engine passwords from one address mean a wait, and 20 from all together, as with the PIN. Each try and each pairing is in the log, without the password.
+STATEMENT: Five wrong Engine passwords from one address mean a wait, and 20 from all together, as with the PIN. That holds for a user's password too, and a right one of a user who is no Admin does not clear the count. Each try and each pairing is in the log, without the password.
 CARRIED_OUT_BY: RP-239
-VERIFIED_BY: ovcp/src/pair.rs (the_password_pairs_and_keeps_and_is_closed_after_wrong_ones_for_itself)
+VERIFIED_BY: ovcp/src/pair.rs (the_password_pairs_and_keeps_and_is_closed_after_wrong_ones_for_itself, a_right_password_does_not_hide_the_wrong_ones_at_another)
+
+[REQUIREMENT]
+UID: SEC-71
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.1; EN 18031-1 6.2.1; EN 18031-1 6.2.4
+ISSUES: #846, #925
+DECISION: 0016
+TITLE: Each user has a password of their own
+STATEMENT: Who uses OV DJ Desktop can log in to the box with a name and a password of their own, and may do what an Admin has chosen for them. A new password, or a user who is removed, logs out their computers at once. Who did what to devices, users, passwords, the network and updates is in the log, by user.
+CARRIED_OUT_BY: RP-245, DC-199
+VERIFIED_BY: ovcp/src/hub.rs (a_new_password_logs_out_all_its_computers_but_the_one_that_changes_it); clients/qt/tests/robot/suites/65_users.robot; G2 step 11
 
 [REQUIREMENT]
 UID: SEC-18

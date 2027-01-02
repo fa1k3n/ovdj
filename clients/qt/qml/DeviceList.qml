@@ -28,59 +28,14 @@ Column {
             Column { x: parent.width * .56; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 52; spacing: 1
                 Txt { width: parent.width; px: 15; font.weight: Font.DemiBold; color: Rink.strong; text: d.modelData.left }
                 Txt { width: parent.width; px: 13; color: Rink.mute; text: d.modelData.how } }
-            Rectangle {
-                id: cog
-                objectName: d.objectName + "-cog"
+            RowCog {
+                objectName: d.objectName + "-cog"; named: "device"
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                width: 36; height: 36; radius: Rink.radius
-                color: over.containsMouse || menu.visible ? Rink.line : Rink.panel2; border.width: menu.visible || activeFocus ? 2 : 1; border.color: menu.visible || activeFocus ? Rink.acc : Rink.line
-                activeFocusOnTab: true
-                Accessible.role: Accessible.Button
-                Accessible.name: qsTr("Settings of %1").arg(d.modelData.name)
-                Keys.onReturnPressed: menu.open()
-                Keys.onSpacePressed: e => { menu.open(); e.accepted = true }
-                OvcpIcon { anchors.centerIn: parent; name: "cog"; size: 20; color: menu.visible ? Rink.acc : Rink.strong }
-                Hit { id: over; onClicked: menu.visible ? menu.close() : menu.open() }
-                Popup {
-                    id: menu
-                    y: cog.height + 5; x: cog.width - width; width: 210; padding: 6; focus: true // Esc closes it, and the music plays on
-                    margins: 6 // it stays in the window
-                    background: Rectangle { radius: 10; color: OvcpLook.menu; border.width: 1; border.color: OvcpLook.line }
-                    onOpened: (which.count ? which.itemAt(Math.max(0, Paired.roles.findIndex(r => r.is === d.modelData.role))) : keep.visible ? keep : gone).forceActiveFocus()
-                    component Choice: Rectangle {
-                        id: c
-                        property string text
-                        property bool ticked: false
-                        signal chosen()
-                        width: parent.width; height: visible ? 36 : 0; radius: 7
-                        color: on.containsMouse || activeFocus || ticked ? Rink.mix(Rink.acc, Rink.panel, .3) : "transparent"
-                        border.width: activeFocus && ticked ? 1 : 0; border.color: Rink.acc
-                        activeFocusOnTab: true
-                        function go() { menu.close(); c.chosen() }
-                        Keys.onReturnPressed: go()
-                        Keys.onSpacePressed: go()
-                        Txt { x: 10; width: parent.width - 16; height: parent.height; text: c.text; px: 14; color: Rink.strong }
-                        OvcpIcon { visible: c.ticked; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; size: 16; stroke: 2.6; name: "M5 12l5 5 9-10"; color: Rink.strong }
-                        Hit { id: on; onClicked: c.go() }
-                    }
-                    contentItem: Column {
-                        Txt { visible: which.count > 0; x: 10; height: visible ? 28 : 0; px: 13; font.weight: Font.DemiBold; color: Rink.mute; text: qsTr("Role") }
-                        Repeater {
-                            id: which
-                            model: Paired.roles
-                            Choice { required property var modelData
-                                     required property int index
-                                     objectName: "device-role-" + modelData.is; text: modelData.name; ticked: modelData.is === d.modelData.role
-                                     KeyNavigation.up: index > 0 ? which.itemAt(index - 1) : null
-                                     KeyNavigation.down: index + 1 < which.count ? which.itemAt(index + 1) : keep.visible ? keep : gone
-                                     onChosen: if (!ticked) Paired.setRole(d.modelData.name, modelData.is) }
-                        }
-                        Rectangle { visible: which.count > 0; x: 4; width: parent.width - 8; height: 1; color: Rink.line }
-                        Choice { id: keep; objectName: "device-keep"; visible: d.modelData.lends; text: d.modelData.kept ? qsTr("Do not keep") : qsTr("Keep this device")
-                                 KeyNavigation.up: which.count ? which.itemAt(which.count - 1) : null; KeyNavigation.down: gone; onChosen: Paired.keep(d.modelData.name, !d.modelData.kept) }
-                        Choice { id: gone; objectName: "device-forget"; text: qsTr("Forget…"); KeyNavigation.up: keep.visible ? keep : which.count ? which.itemAt(which.count - 1) : null; onChosen: l.asks = d.modelData.name }
-                    }
-                }
+                of: d.modelData.name; role: d.modelData.role
+                roles: d.modelData.user ? [] : Paired.roles // it is the user's, and is changed there
+                more: [d.modelData.lends ? { is: "keep", name: d.modelData.kept ? qsTr("Do not keep") : qsTr("Keep this device") } : null, { is: "forget", name: qsTr("Forget…") }].filter(m => m)
+                onRoleChosen: is => Paired.setRole(d.modelData.name, is)
+                onChosen: is => { if (is === "keep") Paired.keep(d.modelData.name, !d.modelData.kept); else l.asks = d.modelData.name }
             }
         }
     }

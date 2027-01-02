@@ -15,6 +15,7 @@ OvcpLink::OvcpLink(OvcpClient *client, QObject *parent) : QObject(parent), m_cli
         emit accessChanged();
     });
     connect(client, &OvcpClient::pairRefused, this, &OvcpLink::pairRefused);
+    connect(client, &OvcpClient::letIn, this, &OvcpLink::letIn);
     connect(client, &OvcpClient::pairClosedChanged, this, &OvcpLink::pairClosedChanged);
     connect(client, &OvcpClient::pinChanged, this, &OvcpLink::pinChanged);
     connect(client, &OvcpClient::strangerChanged, this, &OvcpLink::strangerChanged);
@@ -38,6 +39,7 @@ QString OvcpLink::pairError() const { return m_client->pairError(); }
 bool OvcpLink::pairClosed() const { return m_client->pairClosed(); }
 bool OvcpLink::lends() const { return m_client->lends(); }
 bool OvcpLink::takesPassword() const { return m_client->takesPassword(); }
+QString OvcpLink::user() const { return m_client->user(); }
 QString OvcpLink::before() const { return m_client->before(); }
 QVariantMap OvcpLink::pin() const { return m_client->pin(); }
 int OvcpLink::tracksRev() const { return m_client->tracksRev(); }
@@ -49,7 +51,7 @@ bool OvcpLink::stranger() const { return m_client->stranger(); }
 void OvcpLink::acceptStranger() { m_client->acceptStranger(); }
 QString OvcpLink::trackArt(const QString &clip) const { return m_client->trackArt(clip); }
 void OvcpLink::pair(const QString &pin) { m_client->pair(pin); }
-void OvcpLink::pairByPassword(const QString &password) { m_client->pairByPassword(password); }
+void OvcpLink::pairByPassword(const QString &password, const QString &user) { m_client->pairByPassword(password, user); }
 void OvcpLink::unpair() { m_client->unpair(); }
 void OvcpLink::askPin() { m_client->askPin(); }
 void OvcpLink::hidePin() { m_client->hidePin(); }

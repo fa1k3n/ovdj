@@ -19,10 +19,10 @@ use crate::health::{self, Health};
 use crate::instance::Saved;
 use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, PasswordOp, Refusal, Secret, ServiceOp, SessionOp,
-    ShowWhat, StreamingOp, Then, Topic, UpdateOp, Uses, VenueOp,
+    ShowWhat, StreamingOp, Then, Topic, UpdateOp, UserOp, Uses, VenueOp,
 };
 use crate::loan;
-use crate::pair::{self, PairError, Pairing, Role, Shut};
+use crate::pair::{self, LogIn, PairError, Pairing, Role, Shut};
 use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
 use crate::ports::{self, Host, Led, Scripts};
 use crate::seldom::Seldom;
@@ -119,15 +119,36 @@ pub enum JobOp {
     /// Is this the engine's password (#763)? For [`crate::handle::Shared::set_passwords`]: it takes a while, on purpose.
     Password(Tried),
     /// Another password, as it is to be kept.
-    NewPassword(Secret),
+    NewPassword(NewPassword),
 }
 
-/// Somebody tries the password, to pair a screen of this name.
+/// Another password, and whose.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewPassword {
+    pub new: Secret,
+    /// The one before, and what it is compared with, when its user changes it.
+    pub old: Option<(Secret, pair::Hashed)>,
+    pub whose: Whose,
+    /// The address that asked: the try at the old one is counted there.
+    pub from: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Whose {
+    /// The first Admin's (#763).
+    Engine,
+    /// Of a user that is to be made.
+    New(String, Role),
+    User(String),
+}
+
+/// Somebody tries the password, or that of this user, to pair a screen of this name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tried {
     pub password: Secret,
     pub against: pair::Hashed,
     pub name: String,
+    pub user: Option<String>,
 }
 
 /// What the Spotify edge gives back for a job.
@@ -909,6 +930,9 @@ impl Hub {
         }
         // What it may not do now it is not told either, though it was answered when it might (#855).
         let refused = r.cmd.as_ref().ok().and_then(|cmd| self.may_not(id, &r.name, cmd));
+        if refused.is_some() && r.cmd.as_ref().is_ok_and(|cmd| cmd.needs() == Some(Role::Admin)) && self.refused.write(now) {
+            eprintln!("refused to {}: {}, which is for an Admin", self.who(id), r.name);
+        }
         if let Some(req) = r.req.as_ref().filter(|_| refused.is_none()) {
             let key = self.key(id);
             if let Some((lines, _)) = self.replies.get(&key).and_then(|m| m.get(req)) {
@@ -937,6 +961,9 @@ impl Hub {
             Ok(_) if refused.is_some() => refused.into_iter().collect(),
             Ok(cmd) => {
                 (asked, was) = (Some(cmd.clone()), self.core.coming.clone());
+                if let Some(what) = of_the_box(&cmd) {
+                    eprintln!("{what}, by {}", self.who(id));
+                }
                 self.told(id, &r.req, &r.name, cmd, now, &mut fx, &mut out)
             }
         };
@@ -1021,6 +1048,10 @@ impl Hub {
             self.coming_is_a_volunteers = volunteer;
         } else if pressed.is_some_and(|a| self.core.on_its_way(a)) {
             self.coming_is_a_volunteers &= volunteer; // pressed again, by a DJ: the DJ's
+        }
+        // it plays already and nothing starts: a DJ who presses it has it from now on, a Volunteer does not
+        if let Some(lane) = pressed.filter(|_| !volunteer) {
+            self.mark(lane, false);
         }
         // what comes back when a lane is stopped is whose it was
         if matches!(cmd, Command::Stop { .. }) {
@@ -1217,7 +1248,9 @@ impl Hub {
                 let c = &self.clients[&id];
                 let secure = self.secure_ports;
                 let encrypted = c.secure;
-                let password = c.desk.then(|| self.pairing.has_password());
+                let password = c.desk.then(|| (self.pairing.has_password(), !self.pairing.users().is_empty()));
+                let user = |who: &str| self.pairing.user_at(who, encrypted).map(str::to_string);
+                let user = if token.is_some() || c.screen.as_ref() == Some(&who) { user(&who) } else { None };
                 let left = self.pairing.is_by_way().then(|| token.is_some().then(|| self.pairing.left(&who, encrypted)).flatten());
                 // the sound goes the same way as the commands
                 let sound = self.sound_port.map(|p| secure.filter(|_| c.secure).map_or(p, |(_, web)| web));
@@ -1235,8 +1268,12 @@ impl Hub {
                     if let Some((ovcp, web)) = secure {
                         v["secure"] = json!({"ovcp": ovcp, "web": web});
                     }
-                    if let Some(has) = password.filter(|_| role.is_none()) {
+                    if let Some((has, users)) = password {
                         v["password"] = has.into();
+                        v["users"] = users.into();
+                    }
+                    if let Some(u) = user.as_ref().filter(|_| role.is_some()) {
+                        v["user"] = u.as_str().into();
                     }
                     if let Some(left) = left.filter(|_| role.is_some()) {
                         v["left"] = left.into();
@@ -1347,25 +1384,33 @@ impl Hub {
                 }
             }
             Command::PairPassword(..) if !self.clients.get(&id).is_some_and(|c| c.desk) => vec![format!("501 {name} FAILED")],
-            Command::PairPassword(password, screen) => match self.pairing.try_password(&screen, &self.clients[&id].from, now) {
-                Ok(against) => {
-                    out.jobs.push(job(JobOp::Password(Tried { password, against, name: screen })));
-                    Vec::new()
-                }
-                Err(e) => {
-                    if self.refused.write(now) {
-                        let why = if e.code() == 403 { "a wrong name" } else { "the password is closed after wrong ones, or there is none" };
-                        eprintln!("pairing refused: {why}");
+            Command::PairPassword(password, screen, Some(user)) if user.to_lowercase() == pair::FIRST.to_lowercase() => {
+                self.run(id, req, name, Command::PairPassword(password, screen, None), now, fx, out)
+            }
+            Command::PairPassword(password, screen, user) => {
+                match self.pairing.try_password(user.as_deref(), &screen, &self.clients[&id].from, now) {
+                    Ok(against) => {
+                        out.jobs.push(job(JobOp::Password(Tried { password, against, name: screen, user })));
+                        Vec::new()
                     }
-                    vec![format!("{} {name} {}", e.code(), if e.code() >= 500 { "FAILED" } else { "ERROR" })]
+                    Err(e) => {
+                        if self.refused.write(now) {
+                            let why = if e.code() == 403 { "a wrong name" } else { "the password is closed after wrong ones, or there is none" };
+                            eprintln!("pairing refused: {why}");
+                        }
+                        vec![format!("{} {name} {}", e.code(), if e.code() >= 500 { "FAILED" } else { "ERROR" })]
+                    }
                 }
-            },
+            }
             // Only a box lets devices in for a time, and has a password.
-            Command::Keep(..) | Command::Password(_) if !self.pairing.is_by_way() => vec![format!("501 {name} FAILED")],
+            Command::Keep(..) | Command::Password(_) | Command::User(_) if !self.pairing.is_by_way() => vec![format!("501 {name} FAILED")],
             Command::Password(PasswordOp::Info) => vec![ok(201), json!({"set": self.pairing.has_password()}).to_string()],
+            Command::Keep(screen, false) if self.pairing.screens().iter().any(|s| s.name == screen && s.user.is_some()) => {
+                vec![self.refused(id, 403, name, msg!("refused.user_is_kept"))]
+            }
             Command::Keep(screen, on) => match self.pairing.keep(&screen, on) {
                 Ok(()) => {
-                    eprintln!("the device {screen:?} is {}", if on { "kept" } else { "let in for 6 hours" });
+                    eprintln!("the device {screen:?} is {}, by {}", if on { "kept" } else { "let in for 6 hours" }, self.who(id));
                     self.save_screens(out);
                     fx.ev("KEEP", json!({"name": screen, "left": (!on).then_some(self.pairing.lease())}));
                     vec![ok(202)]
@@ -1374,22 +1419,33 @@ impl Hub {
                 Err(code) => vec![format!("{code} {name} ERROR")],
             },
             Command::Password(PasswordOp::Clear) => {
-                eprintln!("the engine has no password any more");
-                self.pairing.set_password(None);
-                self.save_screens(out);
+                eprintln!("the engine has no password any more, by {}", self.who(id));
+                let gone = self.pairing.set_password(None, self.its(id).as_ref());
+                self.logged_out(gone, "password", fx, out);
                 fx.ev("PASSWORD", json!({"set": false}));
                 vec![ok(202)]
             }
-            Command::Password(PasswordOp::Set(_)) if !self.clients.get(&id).is_some_and(|c| c.secure || c.trusted) => {
+            Command::Password(PasswordOp::Set(_)) | Command::User(UserOp::Add(..) | UserOp::Password(..))
+                if !self.clients.get(&id).is_some_and(|c| c.secure || c.trusted) =>
+            {
                 vec![self.refused(id, 403, name, msg!("refused.password_in_plain"))]
             }
-            Command::Password(PasswordOp::Set(p)) if !(8..=128).contains(&p.0.chars().count()) || p.0.chars().any(char::is_control) => {
+            Command::Password(PasswordOp::Set(p)) | Command::User(UserOp::Add(_, _, p) | UserOp::Password(_, p, _))
+                if !(8..=128).contains(&p.0.chars().count()) || p.0.chars().any(char::is_control) =>
+            {
                 vec![self.refused(id, 403, name, msg!("refused.password_length"))]
             }
             Command::Password(PasswordOp::Set(p)) => {
-                out.jobs.push(job(JobOp::NewPassword(p)));
+                out.jobs.push(job(JobOp::NewPassword(NewPassword { new: p, old: None, whose: Whose::Engine, from: String::new() })));
                 Vec::new()
             }
+            Command::User(op) => match self.user_op(id, name, op, now, fx, out) {
+                Ok(op) => {
+                    out.jobs.push(job(JobOp::NewPassword(op)));
+                    Vec::new()
+                }
+                Err(reply) => reply,
+            },
             Command::Paired => {
                 let connected: HashSet<&str> = self.clients.values().filter_map(|c| c.screen.as_deref()).collect();
                 reply_lines(
@@ -1400,6 +1456,9 @@ impl Hub {
                             .iter()
                             .map(|s| {
                                 let mut v = json!({"name": s.name, "readonly": s.role == Role::Viewer, "role": s.role, "paired": s.paired, "last_seen": s.last_seen, "connected": connected.contains(s.name.as_str())});
+                                if let Some(u) = &s.user {
+                                    v["user"] = u.as_str().into();
+                                }
                                 if s.role == Role::Admin {
                                     v["admin"] = true.into();
                                 }
@@ -1439,10 +1498,11 @@ impl Hub {
                 vec![self.refused(id, 403, name, msg!("refused.last_admin"))]
             }
             Command::Unpair(screen) => {
+                let who = self.who(id);
                 if !self.pairing.unpair(&screen) {
                     return vec![format!("404 {name} ERROR")];
                 }
-                eprintln!("forgot the device {screen:?}");
+                eprintln!("forgot the device {screen:?}, by {who}");
                 self.save_screens(out);
                 self.forget_login(&screen, out);
                 // Its connections end; from another computer it must pair again.
@@ -1897,6 +1957,164 @@ impl Hub {
         c.key = Some(pair::login_key(token));
         if !c.trusted {
             c.role = Some(role);
+            if role < Role::Dj {
+                c.topics.remove(&Topic::Health); // it may have been a DJ's until now
+            }
+        }
+    }
+
+    /// Who this is, for the log: the user and the device.
+    fn who(&self, id: Id) -> String {
+        match self.clients.get(&id) {
+            Some(Client { screen: Some(s), secure, .. }) => match self.pairing.user_at(s, *secure) {
+                Some(u) => format!("{u:?} on {s:?}"),
+                None => format!("{s:?}"),
+            },
+            Some(c) if c.trusted => "the engine's own computer".into(),
+            _ => "one that is not paired".into(),
+        }
+    }
+
+    /// The screen that this connection is, as the pairing knows it.
+    fn its(&self, id: Id) -> Option<pair::Out> {
+        let c = self.clients.get(&id)?;
+        Some((c.screen.clone()?, self.pairing.is_by_way().then_some(c.secure)))
+    }
+
+    /// `USER …` (#925). A password takes a while: what is to be done with it is given back, and everything else is its reply.
+    fn user_op(&mut self, id: Id, name: &str, op: UserOp, now: u64, fx: &mut Fx, out: &mut Out) -> Result<NewPassword, Vec<String>> {
+        let refused = |h: &Hub, why: Message| Err(vec![h.refused(id, 403, name, why)]);
+        let none = || Err(vec![format!("404 {name} ERROR")]);
+        let trusted = self.clients[&id].trusted;
+        let last = |h: &Hub, user: &str| !trusted && h.pairing.last_admin_is_user(user);
+        match op {
+            UserOp::List => {
+                let here: HashSet<(&str, bool)> = self.clients.values().filter_map(|c| Some((c.screen.as_deref()?, c.secure))).collect();
+                let list = self.pairing.users().iter().map(|u| {
+                    let its = || self.pairing.screens().iter().filter(|s| s.user.as_ref() == Some(&u.name));
+                    let connected = its().any(|s| here.contains(&(s.name.as_str(), s.secure == Some(true))));
+                    let devices: Vec<&str> = its().map(|s| s.name.as_str()).collect();
+                    json!({"name": u.name, "role": u.role, "devices": devices, "connected": connected, "last_seen": u.last_seen}).to_string()
+                });
+                Err(reply_lines(name, Reply::List(list.collect())))
+            }
+            UserOp::Add(user, role, new) => {
+                if !pair::user_name_ok(&user) {
+                    return refused(self, msg!("refused.user_name"));
+                }
+                if self.pairing.is_taken(&user) {
+                    return refused(self, msg!("refused.user_taken"));
+                }
+                Ok(NewPassword { new, old: None, whose: Whose::New(user, role), from: String::new() })
+            }
+            UserOp::Password(user, new, old) => {
+                // before whether there is such a user: that is not for everybody to know
+                let own = self.its(id).and_then(|(s, secure)| self.pairing.user_at(&s, secure == Some(true)).map(str::to_lowercase));
+                let own = own == Some(user.to_lowercase());
+                if !own && self.clients[&id].role != Some(Role::Admin) {
+                    return refused(self, needs_role(Role::Admin));
+                }
+                let Some(user) = self.pairing.user(&user).map(|u| u.name.clone()) else { return none() };
+                let old = match old.filter(|_| own) {
+                    Some(old) => match self.pairing.try_old(&user, &self.clients[&id].from, now) {
+                        Ok(against) => Some((old, against)),
+                        Err(e) => return Err(vec![format!("{} {name} {}", e.code(), if e.code() >= 500 { "FAILED" } else { "ERROR" })]),
+                    },
+                    None if own => return refused(self, msg!("refused.old_password")),
+                    None => None,
+                };
+                Ok(NewPassword { new, old, whose: Whose::User(user), from: self.clients[&id].from.clone() })
+            }
+            UserOp::Role(user, role) => {
+                let Some(user) = self.pairing.user(&user).map(|u| u.name.clone()) else { return none() };
+                if role < Role::Admin && last(self, &user) {
+                    return refused(self, msg!("refused.last_admin"));
+                }
+                eprintln!("the user {user:?} is {} now, by {}", role.as_str(), self.who(id));
+                let was = self.pairing.user(&user).map(|u| u.role);
+                for (screen, secure) in self.pairing.set_users_role(&user, role) {
+                    self.is_now(&screen, secure, was, role, fx);
+                }
+                self.save_screens(out);
+                fx.ev("USER", json!({}));
+                Err(vec![format!("202 {name} OK")])
+            }
+            UserOp::Logout(user) | UserOp::Remove(user) if last(self, &user) => refused(self, msg!("refused.last_admin")),
+            UserOp::Logout(user) => {
+                let Some(user) = self.pairing.user(&user).map(|u| u.name.clone()) else { return none() };
+                eprintln!("the user {user:?} is logged out everywhere, by {}", self.who(id));
+                let gone = self.pairing.log_out_user(&user, None);
+                self.logged_out(gone, "user", fx, out);
+                fx.ev("USER", json!({}));
+                Err(vec![format!("202 {name} OK")])
+            }
+            UserOp::Remove(user) => {
+                let Some(user) = self.pairing.user(&user).map(|u| u.name.clone()) else { return none() };
+                eprintln!("the user {user:?} is removed, by {}", self.who(id));
+                let gone = self.pairing.remove_user(&user);
+                self.logged_out(gone, "user", fx, out);
+                fx.ev("USER", json!({}));
+                Err(vec![format!("202 {name} OK")])
+            }
+        }
+    }
+
+    /// Another password is ready to be kept.
+    fn new_password(&mut self, id: Id, name: &str, n: NewPassword, h: pair::Hashed, fx: &mut Fx, out: &mut Out) -> Vec<String> {
+        // meanwhile whoever asked may have been forgotten, or be less
+        let role = self.clients.get(&id).filter(|c| !c.over).and_then(|c| c.role);
+        let may = if n.old.is_some() { role.is_some() } else { role == Some(Role::Admin) };
+        if !may {
+            return vec![format!("403 {name} ERROR")];
+        }
+        let (who, its) = (self.who(id), self.its(id));
+        match n.whose {
+            Whose::Engine => {
+                eprintln!("the engine has a new password, by {who}");
+                let gone = self.pairing.set_password(Some(h), its.as_ref());
+                self.logged_out(gone, "password", fx, out);
+                fx.ev("PASSWORD", json!({"set": true}));
+            }
+            Whose::New(user, role) => {
+                if self.pairing.add_user(&user, role, h).is_err() {
+                    return vec![self.refused(id, 403, name, msg!("refused.user_taken"))];
+                }
+                eprintln!("there is a new user {user:?}, {}, by {who}", role.as_str());
+                self.save_screens(out);
+                fx.ev("USER", json!({}));
+            }
+            Whose::User(user) => {
+                if let Some((_, against)) = &n.old {
+                    self.pairing.knew_old(&n.from);
+                    // another has changed it meanwhile
+                    if !self.pairing.is_password_of(&user, against) {
+                        return vec![self.refused(id, 403, name, msg!("refused.password"))];
+                    }
+                }
+                let Some(gone) = self.pairing.set_users_password(&user, h, its.as_ref()) else { return vec![format!("404 {name} ERROR")] };
+                eprintln!("the user {user:?} has a new password, by {who}");
+                self.logged_out(gone, "password", fx, out);
+                fx.ev("USER", json!({}));
+            }
+        }
+        vec![format!("202 {name} OK")]
+    }
+
+    /// These are forgotten: their connections end, and they have to log in again.
+    fn logged_out(&mut self, gone: Vec<pair::Out>, why: &str, fx: &mut Fx, out: &mut Out) {
+        self.save_screens(out);
+        for (screen, secure) in gone {
+            eprintln!("logged out the device {screen:?}");
+            for (i, c) in self.clients.iter_mut().filter(|(_, c)| c.screen.as_ref() == Some(&screen) && secure.is_none_or(|s| s == c.secure)) {
+                (c.screen, c.key) = (None, None);
+                if !c.trusted {
+                    (c.role, c.over) = (None, true);
+                    out.close.push(*i);
+                }
+            }
+            self.replies.remove(&key_of(&screen, false));
+            self.forget_login(&screen, out);
+            fx.events.push(unpaired(&screen, why));
         }
     }
 
@@ -1909,11 +2127,15 @@ impl Hub {
         self.put_left(&mut v, &p.name, secure);
         fx.ev("PAIRED", v.clone());
         v["token"] = p.token.as_str().into();
+        if let Some(u) = self.pairing.user_at(&p.name, secure) {
+            v["user"] = u.into();
+        }
         v.to_string()
     }
 
-    /// An Admin has paired by the password, and takes the place of the one that had its name: the reply's JSON.
-    fn paired_anew(&mut self, id: Id, screen: &str, token: &str, fx: &mut Fx, out: &mut Out) -> String {
+    /// One has paired by a password, and takes the place of the one that had its name: the reply's JSON.
+    fn paired_anew(&mut self, id: Id, p: &pair::Paired, fx: &mut Fx, out: &mut Out) -> String {
+        let screen = p.name.as_str();
         let secure = self.clients.get(&id).is_some_and(|c| c.secure);
         // A screen paired again under this name: its old token is gone, and so is its connection. On a box one that
         // paired over the other kind of way keeps both (#664).
@@ -1929,7 +2151,7 @@ impl Hub {
         }
         self.replies.remove(&key_of(screen, false));
         self.forget_login(screen, out);
-        self.paired_as(id, &pair::Paired { name: screen.into(), token: token.into(), role: Role::Admin, by: None }, fx, out)
+        self.paired_as(id, p, fx, out)
     }
 
     /// `ROLE`: it counts at once, on the connections there are too.
@@ -1937,13 +2159,23 @@ impl Hub {
         if role < Role::Admin && self.pairing.last_admin(screen) && !self.clients[&id].trusted {
             return vec![self.refused(id, 403, name, msg!("refused.last_admin"))];
         }
+        if self.pairing.screens().iter().any(|s| s.name == screen && s.user.is_some()) {
+            return vec![self.refused(id, 403, name, msg!("refused.users_role"))];
+        }
         let was = self.pairing.screens().iter().filter(|s| s.name == screen).map(|s| s.role).max();
         if let Err(code) = self.pairing.set_role(screen, role) {
             return vec![format!("{code} {name} ERROR")];
         }
-        eprintln!("the device {screen:?} is {} now", role.as_str());
+        eprintln!("the device {screen:?} is {} now, by {}", role.as_str(), self.who(id));
         self.save_screens(out);
-        for c in self.clients.values_mut().filter(|c| c.screen.as_deref() == Some(screen) && !c.trusted) {
+        self.is_now(screen, None, was, role, fx);
+        vec![format!("202 {name} OK")]
+    }
+
+    /// What a screen may do counts at once. `secure`: only by that kind of way.
+    fn is_now(&mut self, screen: &str, secure: Option<bool>, was: Option<Role>, role: Role, fx: &mut Fx) {
+        let its = |c: &&mut Client| c.screen.as_deref() == Some(screen) && !c.trusted && secure.is_none_or(|s| s == c.secure);
+        for c in self.clients.values_mut().filter(its) {
             c.role = Some(role);
             if role < Role::Dj {
                 c.topics.remove(&Topic::Health);
@@ -1961,7 +2193,6 @@ impl Hub {
         if (was == Some(Role::Admin)) != (role == Role::Admin) {
             fx.ev("ADMIN", json!({"name": screen, "admin": role == Role::Admin}));
         }
-        vec![format!("202 {name} OK")]
     }
 
     /// On a box: for how long this screen is let in, in seconds, null when it is kept (#770).
@@ -2780,20 +3011,36 @@ impl Hub {
         let mut reply = match (job.op, done) {
             // Nothing to answer: the length is known now (or the track stays unknown, and PLAY says 404).
             (JobOp::Learn(_) | JobOp::Here(..) | JobOp::Gone(..) | JobOp::Over(_), _) => Vec::new(),
+            (JobOp::Password(Tried { user: Some(user), against, name: screen, .. }), Done::Ok) => {
+                let its = self.its(job.client).map(|(s, _)| s);
+                let secure = self.clients.get(&job.client).filter(|c| !c.over).map(|c| c.secure);
+                let from = self.clients.get(&job.client).map(|c| c.from.clone()).unwrap_or_default();
+                let wall = self.wall(now);
+                let p = secure.ok_or(LogIn::Wrong).and_then(|s| self.pairing.log_in(&against, &user, &screen, its.as_deref(), &from, s, wall));
+                match p {
+                    Ok(p) => {
+                        eprintln!("the user {user:?} logged in on the device {:?}, as {}", p.name, p.role.as_str());
+                        vec![format!("201 {name} OK"), self.paired_anew(job.client, &p, &mut fx, &mut out)]
+                    }
+                    Err(LogIn::Wrong) => refused(403),
+                    Err(LogIn::LastAdmin) => vec![self.refused(job.client, 403, name, msg!("refused.last_admin"))],
+                }
+            }
             (JobOp::Password(t), Done::Ok) => {
                 // gone meanwhile: nobody is there to have the token
                 let secure = self.clients.get(&job.client).map(|c| c.secure);
                 match secure.ok_or(PairError::Wrong).and_then(|s| self.pairing.pair_by_password(&t.against, &t.name, s, self.wall(now))) {
                     Ok(token) => {
                         eprintln!("paired the device {:?} by the password", t.name);
-                        vec![format!("201 {name} OK"), self.paired_anew(job.client, &t.name, &token, &mut fx, &mut out)]
+                        let p = pair::Paired { name: t.name, token, role: Role::Admin, by: None };
+                        vec![format!("201 {name} OK"), self.paired_anew(job.client, &p, &mut fx, &mut out)]
                     }
                     Err(e) => refused(e.code()),
                 }
             }
-            (JobOp::Password(_), done) => {
+            (JobOp::Password(_) | JobOp::NewPassword(NewPassword { old: Some(_), .. }), done @ Done::Refused(_)) => {
                 if self.refused.write(now) {
-                    eprintln!("pairing refused: a wrong password");
+                    eprintln!("refused: a wrong password");
                 }
                 // Tries that came at once are looked at in turn: it is said once.
                 let from = self.clients.get(&job.client).map(|c| c.from.clone()).unwrap_or_default();
@@ -2811,12 +3058,14 @@ impl Hub {
                 self.told_shut = (left > 0).then_some((from, to_all));
                 vec![self.refused(job.client, if let Done::Refused(c) = done { c } else { 403 }, name, msg!("refused.password"))]
             }
-            (JobOp::NewPassword(_), Done::Hashed(h)) => {
-                eprintln!("the engine has a new password");
-                self.pairing.set_password(Some(h));
-                self.save_screens(&mut out);
-                fx.ev("PASSWORD", json!({"set": true}));
-                vec![format!("202 {name} OK")]
+            (JobOp::NewPassword(n), Done::Hashed(h)) => {
+                // whoever asked may have come back on another connection
+                let asked = self.waiting.iter().find(|w| w.asked == job.client && Some(&w.req) == job.req.as_ref()).map_or(job.client, |w| w.answer);
+                self.new_password(asked, name, n, h, &mut fx, &mut out)
+            }
+            (JobOp::NewPassword(NewPassword { old: Some(_), from, .. }), Done::Because(code, why)) => {
+                self.pairing.knew_old(&from); // it is the new one that will not do
+                vec![self.refused(job.client, code, name, why)]
             }
             (_, Done::Refused(code)) => refused(code),
             (_, Done::Because(code, why)) => vec![self.refused(job.client, code, name, why)],
@@ -3284,6 +3533,16 @@ fn access(role: Option<Role>) -> &'static str {
         Some(Role::Viewer) => "readonly",
         Some(_) => "full",
     }
+}
+
+/// What the log has, with who asked for it, of the commands that change the box.
+fn of_the_box(cmd: &Command) -> Option<&'static str> {
+    Some(match cmd {
+        Command::Network(NetworkOp::Own(..) | NetworkOp::Join(..)) => "the network is to be changed",
+        Command::Update(UpdateOp::Install) => "the update is to be installed",
+        Command::Venue(VenueOp::Import(_) | VenueOp::Use(_) | VenueOp::Remove(_)) => "the venues are to be changed",
+        _ => return None,
+    })
 }
 
 fn needs_role(role: Role) -> Message {
@@ -4913,7 +5172,7 @@ mod tests {
         // forgotten, or paired anew under its name
         assert_eq!(ops(h.line(phone, "UNPAIR \"Hall phone\"", 0)), [JobOp::Gone("Hall phone".into(), vec![])], "the edge knows whose it is");
         let is = pair::Hashed { rounds: 1, salt: "00".into(), hash: "11".into() };
-        h.pairing.set_password(Some(is));
+        h.pairing.set_password(Some(is), None);
         let new = h.connect_by(false, false, true, "");
         let mut out = h.line(new, "PAIR PASSWORD x \"Bench tablet\"", 0);
         let out = h.spotify_done(out.jobs.remove(0), Done::Ok, 0);
@@ -5601,6 +5860,24 @@ mod tests {
         assert_eq!(lines(&h.line(one, "STOP 1-20", 10_100)), NO);
     }
 
+    /// Requirements: RP-240.
+    #[test]
+    fn a_dj_who_presses_a_volunteers_song_that_plays_takes_it_over() {
+        let (mut h, _, _) = boxed();
+        h.core.media.insert("goals/a".into(), ClipInfo { length: 60_000, ..Default::default() });
+        let (dj, one) = (joins(&mut h, "Dj", Role::Dj), joins(&mut h, "One", Role::Volunteer));
+        h.core.media.insert("goals/b".into(), ClipInfo { length: 60_000, ..Default::default() });
+        for l in ["LANE SET 1-60 LOOP ON", "LOADBG 1-60 goals/a", "LOADBG 1-60 goals/b"] {
+            assert!(lines(&h.line(dj, l, 0))[0].starts_with("202"), "{l}");
+        }
+        assert_eq!(lines(&h.line(one, "PLAY 1-60", 100)), ["202 PLAY OK"]);
+        assert_eq!(lines(&h.line(dj, "PLAY 1-60", 1_000)), ["202 PLAY OK"]);
+        // a Volunteer's press of it after that gives it back to nobody
+        h.line(one, "PLAY 1-60", 1_500);
+        assert_eq!(lines(&h.line(one, "STOP 1-60", 2_000)), ["403 STOP ERROR a Volunteer stops only what a Volunteer started"]);
+        assert!(h.core.busy(Addr { channel: 1, layer: Some(60) }));
+    }
+
     /// Requirements: RP-226.
     #[test]
     fn one_who_guesses_keeps_nobody_else_out_and_an_admin_hears_of_it() {
@@ -5613,6 +5890,216 @@ mod tests {
         let again = h.connect_by(false, false, false, "10.42.0.9");
         assert_eq!(lines(&h.line(again, "PAIR wrong x", 0)), ["503 PAIR FAILED"]);
         joins(&mut h, "Tablet", Role::Dj);
+    }
+
+    fn hashed(s: &str) -> pair::Hashed {
+        pair::Hashed { rounds: 1, salt: "00".into(), hash: s.into() }
+    }
+
+    /// A user that an Admin makes; the password's hash is `of-` and the name.
+    fn user(h: &mut Hub, admin: Id, name: &str, role: &str) {
+        let out = h.line(admin, &format!("USER ADD {name} {role} puck-4-night"), 0);
+        assert!(!format!("{:?}", out.jobs).contains("puck"), "never in a log");
+        assert_eq!(worked(h, out, Done::Hashed(hashed(&format!("of-{name}"))))[0], "202 USER OK");
+    }
+
+    /// Somebody logs in with the right password.
+    fn logs_in(h: &mut Hub, id: Id, device: &str, user: &str) -> Value {
+        let out = h.line(id, &format!("PAIR PASSWORD puck-4-night {device} USER {user}"), 0);
+        let said = worked(h, out, Done::Ok);
+        assert_eq!(said[0], "201 PAIR OK", "{said:?}");
+        serde_json::from_str(&said[1]).unwrap()
+    }
+
+    fn desk(h: &mut Hub) -> Id {
+        h.connect_by(false, true, true, "")
+    }
+
+    fn users(h: &mut Hub, id: Id) -> Vec<Value> {
+        lines(&h.line(id, "USER LIST", 0)).iter().filter_map(|l| serde_json::from_str(l).ok()).collect()
+    }
+
+    const LAST: &str = "403 USER ERROR this is the only Admin: make another device an Admin first";
+
+    /// Requirements: RP-240, RP-245.
+    #[test]
+    fn a_user_logs_in_with_their_own_password_and_has_their_own_role() {
+        let (mut h, admin, _) = boxed();
+        let new = desk(&mut h);
+        assert_eq!(json_of(&h.line(new, "HELLO 0.1 New", 0))["users"], false);
+        user(&mut h, admin, "Anna", "DJ");
+        user(&mut h, admin, "Bo", "VOLUNTEER");
+        // a name is taken in small letters too, and a password is asked as much of as the engine's
+        for (l, why) in [
+            ("USER ADD anna DJ puck-4-night", "403 USER ERROR another user has that name"),
+            ("USER ADD admin DJ puck-4-night", "403 USER ERROR another user has that name"),
+            ("USER ADD Cia DJ short", "403 USER ERROR a password has 8 to 128 characters"),
+            ("USER REMOVE Cia", "404 USER ERROR no user is called Cia"),
+        ] {
+            assert_eq!(lines(&h.line(admin, l, 0)), [why], "{l}");
+        }
+        assert_eq!(json_of(&h.line(new, "HELLO 0.1 New", 0))["users"], true);
+        let v = logs_in(&mut h, new, "Booth", "anna");
+        assert!(v["role"] == "dj" && v["user"] == "Anna" && v["left"].is_null(), "{v}");
+        assert!(lines(&h.line(new, "LOADBG 1-60 goals/a", 0))[0].starts_with("404"), "the song, and not the role");
+        assert_eq!(lines(&h.line(new, "USER LIST", 0)), ["403 USER ERROR only an Admin may do that"]);
+        // one who helps in a game stays as well: it is the user who is known
+        let bo = desk(&mut h);
+        let v = logs_in(&mut h, bo, "Stand", "Bo");
+        assert!(v["role"] == "volunteer" && v["left"].is_null(), "{v}");
+        assert_eq!(lines(&h.line(admin, "KEEP Stand OFF", 0)), ["403 KEEP ERROR a device where a user is logged in always stays"]);
+        // it comes back by its token, as the same user
+        let back = desk(&mut h);
+        let v = json_of(&h.line(back, &format!("HELLO 0.1 Stand TOKEN {}", v["token"].as_str().unwrap()), 0));
+        assert!(v["user"] == "Bo" && v["role"] == "volunteer", "{v}");
+        let list = users(&mut h, admin);
+        assert_eq!((&list[0]["name"], &list[0]["devices"], &list[0]["connected"]), (&json!("Anna"), &json!(["Booth"]), &json!(true)));
+        // a browser has no such way in, and in plain text no password is chosen
+        let web = h.connect_by(false, true, false, "");
+        assert!(lines(&h.line(web, "PAIR PASSWORD puck-4-night Web USER Anna", 0))[0].starts_with("501"));
+    }
+
+    /// Requirements: RP-240, RP-245.
+    #[test]
+    fn a_user_takes_no_other_devices_place_and_another_may_log_in_where_one_is() {
+        let (mut h, admin, _) = boxed();
+        user(&mut h, admin, "Anna", "DJ");
+        user(&mut h, admin, "Bo", "ADMIN");
+        let new = desk(&mut h);
+        assert_eq!(logs_in(&mut h, new, "Laptop", "Anna")["name"], "Laptop 2", "the Admin's keeps its own");
+        assert!(h.let_in(admin));
+        // somebody else at the same computer, and theirs is the role from now on
+        let v = logs_in(&mut h, new, "\"Laptop 2\"", "Bo");
+        assert!(v["name"] == "Laptop 2" && v["user"] == "Bo" && v["role"] == "admin", "{v}");
+        assert_eq!(users(&mut h, admin)[0]["devices"], json!([]));
+        h.line(new, "UNPAIR Laptop", 0);
+        // the only Admin does not become less by it
+        let out = h.line(new, "PAIR PASSWORD puck-4-night \"Laptop 2\" USER Anna", 0);
+        assert!(worked(&mut h, out, Done::Ok)[0].starts_with("403 PAIR ERROR this is the only Admin"));
+        assert!(h.let_in(new));
+    }
+
+    /// Requirements: RP-240, RP-245.
+    #[test]
+    fn a_wrong_password_and_a_user_that_there_is_not_are_the_same() {
+        let (mut h, admin, _) = boxed();
+        user(&mut h, admin, "Anna", "DJ");
+        let bad = h.connect_by(false, true, true, "10.42.0.9");
+        for name in ["Anna", "Nobody"] {
+            let out = h.line(bad, &format!("PAIR PASSWORD wrong-one Bad USER {name}"), 0);
+            assert_eq!(worked(&mut h, out, Done::Refused(403)), ["403 PAIR ERROR wrong password"]);
+        }
+        // not even if what it was compared with were it
+        let out = h.line(bad, "PAIR PASSWORD wrong-one Bad USER Nobody", 0);
+        assert!(worked(&mut h, out, Done::Ok)[0].starts_with("403 PAIR ERROR"));
+        // without a user it is the engine's, which has none
+        let out = h.line(bad, "PAIR PASSWORD puck-4-night Bad", 0);
+        assert!(worked(&mut h, out, Done::Ok)[0].starts_with("403 PAIR ERROR"));
+        h.line(bad, "PAIR PASSWORD wrong-one Bad USER Anna", 0);
+        assert!(lines(&h.line(bad, "PAIR PASSWORD wrong-one Bad USER Anna", 0))[0].starts_with("503 PAIR FAILED"), "after five");
+    }
+
+    /// Requirements: RP-240.
+    #[test]
+    fn a_new_password_logs_out_all_its_computers_but_the_one_that_changes_it() {
+        let (mut h, admin, _) = boxed();
+        user(&mut h, admin, "Anna", "DJ");
+        let (one, two) = (desk(&mut h), desk(&mut h));
+        logs_in(&mut h, one, "One", "Anna");
+        let token = logs_in(&mut h, two, "Two", "Anna")["token"].as_str().unwrap().to_string();
+        // their own, with the old one; nobody else's
+        let say = |h: &mut Hub, l: &str| lines(&h.line(one, l, 0)).join(" ");
+        assert_eq!(say(&mut h, "USER PASSWORD Anna puck-5-night"), "403 USER ERROR say the old password too");
+        for name in ["Bo", "Nobody"] {
+            assert_eq!(say(&mut h, &format!("USER PASSWORD {name} puck-5-night")), "403 USER ERROR only an Admin may do that");
+        }
+        let out = h.line(one, "USER PASSWORD Anna puck-5-night wrong-one", 0);
+        assert_eq!(worked(&mut h, out, Done::Refused(403)), ["403 USER ERROR wrong password"]);
+        let out = h.line(one, "USER PASSWORD Anna puck-5-night puck-4-night", 0);
+        assert!(!format!("{:?}", out.jobs).contains("puck"), "never in a log");
+        assert_eq!(worked(&mut h, out, Done::Hashed(hashed("b")))[0], "202 USER OK");
+        assert!(h.let_in(one) && !h.let_in(two) && h.let_in(admin));
+        let again = desk(&mut h);
+        assert!(lines(&h.line(again, &format!("HELLO 0.1 Two TOKEN {token}"), 0))[0].starts_with("503"), "its token is good no more");
+        // one that was being tried against the old one is not let in
+        let out = h.line(again, "PAIR PASSWORD puck-4-night Three USER Anna", 0);
+        let new = h.line(admin, "USER PASSWORD Anna puck-6-night", 0);
+        assert_eq!(worked(&mut h, new, Done::Hashed(hashed("c")))[0], "202 USER OK");
+        assert!(worked(&mut h, out, Done::Ok)[0].starts_with("403"));
+        assert!(!h.let_in(one), "an Admin changed it");
+
+        // the engine's the same, and it leaves the users in
+        let set = |h: &mut Hub, by: Id, is: &str| {
+            let out = h.line(by, "PASSWORD puck-7-night", 0);
+            assert_eq!(worked(h, out, Done::Hashed(hashed(is)))[0], "202 PASSWORD OK");
+        };
+        set(&mut h, admin, "d");
+        let (first, other, anna) = (desk(&mut h), desk(&mut h), desk(&mut h));
+        logs_in(&mut h, anna, "Anna", "Anna");
+        for (id, name) in [(first, "First"), (other, "Other")] {
+            let out = h.line(id, &format!("PAIR PASSWORD puck-7-night {name}"), 0);
+            assert_eq!(worked(&mut h, out, Done::Ok)[0], "201 PAIR OK");
+        }
+        let (named, asked) = (desk(&mut h), "PAIR PASSWORD puck-7-night Named USER admin");
+        let out = h.line(named, asked, 0);
+        assert!(worked(&mut h, out, Done::Ok)[1].contains(r#""role":"admin""#), "its name may be said");
+        set(&mut h, first, "e");
+        assert!(h.let_in(first) && !h.let_in(other) && h.let_in(anna) && h.let_in(admin), "the Admin came by a PIN");
+        h.line(admin, "PASSWORD NONE", 0);
+        assert!(!h.let_in(first) && h.let_in(admin));
+    }
+
+    /// Requirements: RP-240, RP-245.
+    #[test]
+    fn what_an_admin_does_with_a_user_counts_at_once() {
+        let (mut h, admin, _) = boxed();
+        h.line(admin, "SUBSCRIBE STATE", 0);
+        user(&mut h, admin, "Anna", "VOLUNTEER");
+        let one = desk(&mut h);
+        logs_in(&mut h, one, "One", "Anna");
+        assert!(lines(&h.line(admin, "ROLE One DJ", 0))[0].starts_with("403 ROLE ERROR a user is logged in there"));
+        let out = h.line(admin, "USER ROLE Anna ADMIN", 0);
+        assert!(lines(&out).contains(&"202 USER OK") && lines(&out).contains(&"101 ROLE") && lines(&out).contains(&"101 USER"));
+        assert!(!lines(&out).iter().any(|l| l.contains("Anna")), "who the users are is for an Admin to ask");
+        assert!(lines(&h.line(one, "USER LIST", 0))[0].starts_with("200"));
+        // what was asked by one who is no Admin any more is not done
+        let asked = h.line(one, "USER ADD Cia ADMIN puck-4-night", 0);
+        h.line(admin, "USER ROLE Anna DJ", 0);
+        assert_eq!(worked(&mut h, asked, Done::Hashed(hashed("c")))[0], "403 USER ERROR");
+        let out = h.line(admin, "USER LOGOUT Anna", 0);
+        assert!(out.close.contains(&one) && !h.let_in(one));
+        assert!(lines(&out).iter().any(|l| l.contains(r#""why":"user""#)));
+        // the user is there still, until they are removed
+        let two = desk(&mut h);
+        logs_in(&mut h, two, "Two", "Anna");
+        h.line(admin, "USER REMOVE Anna", 0);
+        assert!(!h.let_in(two) && users(&mut h, admin).is_empty());
+        // kept over a restart, without the password itself
+        user(&mut h, admin, "Bo", "DJ");
+        let (json, mut p) = (h.pairing.to_json(), Pairing::fixed().by_way());
+        p.load(&json).unwrap();
+        assert!(p.users() == h.pairing.users() && !json.contains("puck"));
+    }
+
+    /// An Admin user that is not logged in anywhere is no Admin that is left, as nobody knows that they remember their password. But while there
+    /// is one, nobody else becomes an Admin at the box. Requirements: RP-240.
+    #[test]
+    fn an_admin_who_is_not_logged_in_is_not_the_last_and_keeps_the_box() {
+        let (mut h, admin, _) = boxed();
+        user(&mut h, admin, "Anna", "ADMIN");
+        assert!(lines(&h.line(admin, "UNPAIR Laptop", 0))[0].starts_with("403 UNPAIR ERROR this is the only Admin"));
+        let one = desk(&mut h);
+        logs_in(&mut h, one, "One", "Anna");
+        assert!(lines(&h.line(admin, "UNPAIR Laptop", 0))[0].starts_with("202"));
+        for l in ["USER ROLE Anna DJ", "USER LOGOUT Anna", "USER REMOVE Anna"] {
+            assert_eq!(lines(&h.line(one, l, 0)), [LAST], "{l}");
+        }
+        // the engine's own computer may, and then no Admin is in
+        let own = h.connect();
+        assert!(lines(&h.line(own, "USER LOGOUT Anna", 0))[0].starts_with("202"));
+        assert!(!h.pairing.has_admin() && h.pairing.first() == Role::Volunteer);
+        h.line(own, "USER REMOVE Anna", 0);
+        assert_eq!(h.pairing.first(), Role::Admin, "nobody can come in any more, so whoever stands at the box begins again");
     }
 
     /// Requirements: RP-239.
