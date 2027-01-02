@@ -13,6 +13,8 @@ namespace OvcpLine {
 QStringList split(const QString &line, bool *ok = nullptr);
 /// A parameter quoted when it needs it, so that split() reads it back.
 QString quote(const QString &param);
+/// The line as it may be read: without a token, a password and a PIN, however they are written. Also for a line that Engine quotes back.
+QString shown(const QString &line);
 /// A REQ id: 1 to 32 letters, digits, '-' or '_'.
 bool validReq(const QString &id);
 /// What a refusal says after its code, its command and ERROR or FAILED; empty when it says no more.
