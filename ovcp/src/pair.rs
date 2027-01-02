@@ -153,7 +153,7 @@ pub struct Screen {
     pub paired: u64,
     pub last_seen: u64,
     /// Its token was given over an encrypted connection. None: by an engine that made no difference.
-    secure: Option<bool>,
+    pub secure: Option<bool>,
     /// The screen whose link let it in (#764). None: a PIN, or the box's own display.
     pub by: Option<String>,
     /// None: by an engine that did not say.
@@ -162,7 +162,22 @@ pub struct Screen {
     pub left: Option<u64>,
     /// When that is over, Unix seconds, once a clock that is right has said what time it is.
     until: Option<u64>,
+    /// Who is logged in there (#925): its role is theirs.
+    pub user: Option<String>,
 }
+
+/// Somebody with a name and a password of their own (#925).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct User {
+    pub name: String,
+    pub role: Role,
+    password: Hashed,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<u64>,
+}
+
+/// A screen that was logged out, and by which kind of way it came.
+pub type Out = (String, Option<bool>);
 
 /// The same as it is on disk.
 #[derive(Debug, Serialize, Deserialize)]
@@ -193,6 +208,8 @@ struct Saved {
     left: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     until: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    user: Option<String>,
 }
 
 impl From<&Screen> for Saved {
@@ -211,6 +228,7 @@ impl From<&Screen> for Saved {
             way: s.way,
             left: s.left,
             until: s.until,
+            user: s.user,
         }
     }
 }
@@ -226,7 +244,7 @@ impl From<Saved> for Screen {
         let role = s.role.unwrap_or(before);
         // one that could do everything stays
         let (left, until) = if role < Role::Dj { (s.left, s.until) } else { (None, None) };
-        Screen { name: s.name, key: s.key, role, paired: s.paired, last_seen: s.last_seen, secure: s.secure, by: s.by, way: s.way, left, until }
+        Screen { name: s.name, key: s.key, role, paired: s.paired, last_seen: s.last_seen, secure: s.secure, by: s.by, way: s.way, left, until, user: s.user }
     }
 }
 
@@ -259,6 +277,8 @@ struct File {
     screens: Vec<Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     password: Option<Hashed>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    users: Vec<User>,
 }
 
 /// Random bytes: the operating system's in the server, a fixed sequence in tests.
@@ -284,6 +304,14 @@ impl PairError {
     }
 }
 
+/// Why a user was not logged in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LogIn {
+    Wrong,
+    /// This computer is the only Admin, and would be less.
+    LastAdmin,
+}
+
 pub struct Pairing {
     screens: Vec<Screen>,
     /// The PIN and until when (hub ms); None while closed.
@@ -294,7 +322,8 @@ pub struct Pairing {
     /// Wrong PINs since a screen paired.
     wrong: Gate,
     password: Option<Hashed>,
-    /// Tries at it.
+    users: Vec<User>,
+    /// Tries at them, the users' too.
     tries: Gate,
     /// Until when (hub ms) the time that is left has been counted, and when that was saved.
     counted: u64,
@@ -318,6 +347,7 @@ impl Pairing {
             made: None,
             wrong: Gate::default(),
             password: None,
+            users: Vec::new(),
             tries: Gate::default(),
             counted: 0,
             saved: 0,
@@ -376,6 +406,7 @@ impl Pairing {
         let first = first.filter(|_| old_kind).map(|s| s.name.clone());
         self.screens = f.screens.into_iter().map(Screen::from).collect();
         self.password = f.password;
+        self.users = f.users;
         let mut old = old_kind;
         for s in self.screens.iter_mut().filter(|s| !s.key.starts_with(HASHED)) {
             s.key = kept(&s.key);
@@ -398,7 +429,7 @@ impl Pairing {
     }
 
     pub fn to_json(&self) -> String {
-        serde_json::to_string_pretty(&File { version: 1, screens: self.screens.iter().map(Saved::from).collect(), password: self.password.clone() })
+        serde_json::to_string_pretty(&File { version: 1, screens: self.screens.iter().map(Saved::from).collect(), password: self.password.clone(), users: self.users.clone() })
             .expect("the screens as JSON")
     }
 
@@ -414,7 +445,12 @@ impl Pairing {
     /// What a screen becomes by the box's own PIN and link, which nobody chose a role for: whoever stands there is the first Admin, or else
     /// helps in a game.
     pub fn first(&self) -> Role {
-        if self.has_admin() { Role::Volunteer } else { Role::Admin }
+        if self.has_admin() || self.admin_can_log_in() { Role::Volunteer } else { Role::Admin }
+    }
+
+    /// Whether an Admin can come in with a password, though none is in now: nobody else becomes one at the box meanwhile.
+    fn admin_can_log_in(&self) -> bool {
+        self.password.is_some() || self.users.iter().any(|u| u.role == Role::Admin)
     }
 
     /// Whether this screen is the only Admin: nobody could then let anybody in.
@@ -553,6 +589,7 @@ impl Pairing {
             way: Some(how),
             left: (self.by_way && role < Role::Dj).then_some(self.lease),
             until: None,
+            user: None,
         });
         token
     }
@@ -562,16 +599,119 @@ impl Pairing {
         self.password.is_some()
     }
 
-    /// Another password, or none. No screen is forgotten for it.
-    pub fn set_password(&mut self, to: Option<Hashed>) {
+    /// Another password, or none. Whoever came by the old one is logged out (#925), but for `but`, which changes it.
+    pub fn set_password(&mut self, to: Option<Hashed>, but: Option<&Out>) -> Vec<Out> {
         self.password = to;
+        self.tries.right();
+        self.log_out(|s| s.user.is_none() && s.way == Some(Way::Password), but)
+    }
+
+    fn log_out(&mut self, whom: impl Fn(&Screen) -> bool, but: Option<&Out>) -> Vec<Out> {
+        let goes = |s: &Screen| whom(s) && !but.is_some_and(|(name, secure)| *name == s.name && *secure == s.secure);
+        let out: Vec<Out> = self.screens.iter().filter(|s| goes(s)).map(|s| (s.name.clone(), s.secure)).collect();
+        self.screens.retain(|s| !goes(s));
+        for (name, _) in &out {
+            self.void(name);
+        }
+        out
+    }
+
+    pub fn users(&self) -> &[User] {
+        &self.users
+    }
+
+    /// Names are the same in small and capital letters: nobody is to be taken for another.
+    pub fn user(&self, name: &str) -> Option<&User> {
+        self.users.iter().find(|u| u.name.to_lowercase() == name.to_lowercase())
+    }
+
+    /// 403: a name that is taken, or is none.
+    pub fn add_user(&mut self, name: &str, role: Role, password: Hashed) -> Result<(), u16> {
+        if !name_ok(name) || self.user(name).is_some() {
+            return Err(403);
+        }
+        self.users.push(User { name: name.into(), role, password, last_seen: None });
+        Ok(())
+    }
+
+    /// Another password for a user, who is logged out everywhere but at `but`.
+    pub fn set_users_password(&mut self, name: &str, to: Hashed, but: Option<&Out>) -> Option<Vec<Out>> {
+        let at = self.users.iter().position(|u| u.name.to_lowercase() == name.to_lowercase())?;
+        self.users[at].password = to;
+        Some(self.log_out_user(name, but))
+    }
+
+    pub fn log_out_user(&mut self, name: &str, but: Option<&Out>) -> Vec<Out> {
+        let name = name.to_lowercase();
+        self.log_out(|s| s.user.as_ref().is_some_and(|u| u.to_lowercase() == name), but)
+    }
+
+    pub fn remove_user(&mut self, name: &str) -> Vec<Out> {
+        self.users.retain(|u| u.name.to_lowercase() != name.to_lowercase());
+        self.log_out_user(name, None)
+    }
+
+    /// What a user may do from now on, on each computer where they are logged in: those are given back.
+    pub fn set_users_role(&mut self, name: &str, role: Role) -> Vec<Out> {
+        let name = name.to_lowercase();
+        for u in self.users.iter_mut().filter(|u| u.name.to_lowercase() == name) {
+            u.role = role;
+        }
+        let mut of = Vec::new();
+        for s in self.screens.iter_mut().filter(|s| s.user.as_ref().is_some_and(|u| u.to_lowercase() == name)) {
+            s.role = role;
+            of.push((s.name.clone(), s.secure));
+        }
+        if role < Role::Admin {
+            for (name, _) in &of {
+                self.void(name);
+            }
+        }
+        of
+    }
+
+    /// Whether the only Admins that are in are this user: one that is not logged in anywhere is no Admin that is left.
+    pub fn last_admin_is_user(&self, name: &str) -> bool {
+        let mut admins = self.screens.iter().filter(|s| s.role == Role::Admin).peekable();
+        admins.peek().is_some() && admins.all(|s| s.user.as_ref().is_some_and(|u| u.to_lowercase() == name.to_lowercase()))
+    }
+
+    /// Who is logged in at this screen.
+    pub fn user_at(&self, name: &str, secure: bool) -> Option<&str> {
+        self.of(Some(name), secure)?.user.as_deref()
+    }
+
+    /// A user says their old password, to have another: what to compare it with. It is counted as [`Pairing::try_password`] does.
+    pub fn try_old(&mut self, user: &str, from: &str, now: u64) -> Result<Hashed, PairError> {
+        if self.tries.shut(from, now) > 0 {
+            return Err(PairError::Closed);
+        }
+        let is = self.user(user).ok_or(PairError::Wrong)?.password.clone();
+        self.tries.wrong(from, now);
+        Ok(is)
+    }
+
+    pub fn is_password_of(&self, user: &str, is: &Hashed) -> bool {
+        self.user(user).is_some_and(|u| u.password == *is)
+    }
+
+    /// The old one was right.
+    pub fn knew_old(&mut self) {
         self.tries.right();
     }
 
     /// Somebody tries the password: what to compare it with. It is counted as wrong until [`Pairing::pair_by_password`] says otherwise, as many
     /// may come at once while one is looked at.
-    pub fn try_password(&mut self, name: &str, from: &str, now: u64) -> Result<Hashed, PairError> {
-        let Some(is) = self.password.clone().filter(|_| self.tries.shut(from, now) == 0) else { return Err(PairError::Closed) };
+    /// A user that there is not is not told from a wrong password, by the time it takes either.
+    pub fn try_password(&mut self, user: Option<&str>, name: &str, from: &str, now: u64) -> Result<Hashed, PairError> {
+        if self.password.is_none() && self.users.is_empty() || self.tries.shut(from, now) > 0 {
+            return Err(PairError::Closed);
+        }
+        let is = match user {
+            None => self.password.clone(),
+            Some(u) => self.user(u).map(|u| u.password.clone()),
+        };
+        let is = is.unwrap_or_else(crate::password::nobodys);
         if !name_ok(name) {
             return Err(PairError::Wrong);
         }
@@ -582,6 +722,33 @@ impl Pairing {
     /// How long the password is closed for to this address, ms, and whether that is to everybody.
     pub fn password_shut(&self, from: &str, now: u64) -> (u64, bool) {
         (self.tries.shut(from, now), self.tries.until > now)
+    }
+
+    /// A user's password was the one that is `against`: pair the screen as them, and it stays. It takes the place of one of theirs with that
+    /// name, or of `its`, the one that this connection is; any other keeps its name, and this gets a number. 403 when the only Admin would be
+    /// less. Not when they have another password by now.
+    #[allow(clippy::too_many_arguments)]
+    pub fn log_in(&mut self, against: &Hashed, user: &str, name: &str, its: Option<&str>, secure: bool, wall: u64) -> Result<Paired, LogIn> {
+        let Some(u) = self.user(user).filter(|u| u.password == *against).cloned() else { return Err(LogIn::Wrong) };
+        let way = self.by_way.then_some(secure);
+        let theirs = self.of(Some(name), secure).is_some_and(|s| s.user.as_ref() == Some(&u.name));
+        let same = theirs || its == Some(name) && self.of(its, secure).is_some();
+        if same && u.role < Role::Admin && !self.screens.iter().any(|s| s.role == Role::Admin && (s.name != name || s.secure != way)) && self.has_admin() {
+            return Err(LogIn::LastAdmin);
+        }
+        self.tries.right();
+        let name = if same { name.to_string() } else { self.free_name(name) };
+        let token = self.anew(&name, u.role, Way::Password, secure, wall);
+        let s = self.screens.last_mut().expect("the one that is new");
+        (s.user, s.left) = (Some(u.name.clone()), None);
+        self.saw(&u.name, wall);
+        Ok(Paired { name, token, role: u.role, by: None })
+    }
+
+    fn saw(&mut self, user: &str, wall: u64) {
+        if let Some(u) = self.users.iter_mut().find(|u| u.name == user) {
+            u.last_seen = Some(wall);
+        }
     }
 
     /// The password was the one that is `against`: pair the screen, which is an Admin. Not when there is another password by now.
@@ -651,7 +818,7 @@ impl Pairing {
         if its().next().is_none() {
             return Err(404);
         }
-        if !on && its().any(|s| s.role >= Role::Dj) {
+        if !on && its().any(|s| s.role >= Role::Dj || s.user.is_some()) {
             return Err(403);
         }
         for s in self.screens.iter_mut().filter(|s| s.name == name) {
@@ -713,6 +880,9 @@ impl Pairing {
         let way = self.by_way.then_some(secure);
         if let Some(s) = self.screens.iter_mut().find(|s| s.name == name && s.secure == way) {
             s.last_seen = wall;
+            if let Some(u) = s.user.clone() {
+                self.saw(&u, wall);
+            }
         }
     }
 
@@ -745,6 +915,7 @@ impl Pairing {
                     if s.paired >= a.paired {
                         (a.paired, a.by, a.way) = (s.paired, s.by.clone(), s.way);
                     }
+                    a.user = a.user.take().or_else(|| s.user.clone());
                     a.left = a.left.into_iter().chain(s.left).min();
                     a.last_seen = a.last_seen.max(s.last_seen);
                 }
@@ -1236,10 +1407,10 @@ mod tests {
     #[test]
     fn the_password_pairs_and_keeps_and_is_closed_after_wrong_ones_for_itself() {
         let mut p = Pairing::fixed().by_way();
-        assert_eq!(p.try_password("Laptop", "a", 0), Err(PairError::Closed), "there is none");
-        p.set_password(Some(hashed("a")));
-        assert_eq!(p.try_password("", "a", 0), Err(PairError::Wrong));
-        let is = p.try_password("Laptop", "a", 0).unwrap();
+        assert_eq!(p.try_password(None, "Laptop", "a", 0), Err(PairError::Closed), "there is none");
+        p.set_password(Some(hashed("a")), None);
+        assert_eq!(p.try_password(None, "", "a", 0), Err(PairError::Wrong));
+        let is = p.try_password(None, "Laptop", "a", 0).unwrap();
         let t = p.pair_by_password(&is, "Laptop", true, 7).unwrap();
         assert!(p.screen(&t, true).is_some_and(|s| s.left.is_none() && s.way == Some(Way::Password) && s.role == Role::Admin));
         let mut q = Pairing::fixed().by_way();
@@ -1249,23 +1420,23 @@ mod tests {
         let mut now = 0;
         for minutes in [5, 10, 20, 40, 60, 60] {
             for _ in 0..TRIES {
-                assert!(p.try_password("x", "a", now).is_ok());
+                assert!(p.try_password(None, "x", "a", now).is_ok());
             }
-            assert_eq!((p.try_password("x", "a", now), p.password_shut("a", now).0), (Err(PairError::Closed), minutes * 60_000));
+            assert_eq!((p.try_password(None, "x", "a", now), p.password_shut("a", now).0), (Err(PairError::Closed), minutes * 60_000));
             now += minutes * 60_000;
         }
         assert!(p.pin(now).0.is_some(), "the PIN is as it was");
         // the right one, looked at while others came: open again
-        let is = p.try_password("Laptop", "a", now).unwrap();
+        let is = p.try_password(None, "Laptop", "a", now).unwrap();
         for _ in 1..TRIES {
-            p.try_password("x", "a", now).unwrap();
+            p.try_password(None, "x", "a", now).unwrap();
         }
         assert!(p.password_shut("a", now).0 > 0);
         assert!(p.pair_by_password(&is, "Laptop", true, 7).is_ok() && p.password_shut("a", now).0 == 0);
         // changed meanwhile
-        let is = p.try_password("Laptop", "a", now).unwrap();
-        p.set_password(Some(hashed("b")));
+        let is = p.try_password(None, "Laptop", "a", now).unwrap();
+        let out = p.set_password(Some(hashed("b")), None);
         assert_eq!(p.pair_by_password(&is, "Laptop", true, 7), Err(PairError::Wrong));
-        assert!(!p.screens().is_empty(), "nobody is forgotten for another password");
+        assert!(out == [("Laptop".to_string(), Some(true))] && p.screens().is_empty(), "who came by the old one is logged out (#925)");
     }
 }

@@ -850,8 +850,10 @@ pub enum Command {
     PairPin(Option<Role>),
     /// `PAIR LINK [ROLE …]` (#764): a link that pairs one more screen. `READONLY` is as `ROLE VIEWER`.
     PairLink(Option<Role>),
-    /// `PAIR PASSWORD "password" "name"` (#763): pair this screen with the engine's password.
-    PairPassword(Secret, String),
+    /// `PAIR PASSWORD "password" "name" [USER "user"]` (#763, #925): pair this screen with the engine's password, or as a user with theirs.
+    PairPassword(Secret, String, Option<String>),
+    /// `USER …` (#925): those who log in with a name and a password of their own.
+    User(UserOp),
     /// `PASSWORD`, `PASSWORD "new"` or `PASSWORD NONE` (#763): whether there is one, another, or none.
     Password(PasswordOp),
     /// `KEEP "name" ON|OFF` (#770): a paired screen is kept, or let in for a time.
@@ -899,6 +901,18 @@ impl std::fmt::Debug for Secret {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum UserOp {
+    List,
+    Add(String, Role, Secret),
+    Role(String, Role),
+    /// The new one, and the old one: whoever changes their own says it.
+    Password(String, Secret, Option<Secret>),
+    /// On every computer.
+    Logout(String),
+    Remove(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum PasswordOp {
     Info,
     Set(Secret),
@@ -940,6 +954,11 @@ impl Command {
             | Command::Admin(..)
             | Command::PlayLog(_)
             | Command::Network(_) => Admin,
+            Command::User(op) => match op {
+                // their own; the hub asks for an Admin for anybody else's
+                UserOp::Password(..) => Viewer,
+                UserOp::List | UserOp::Add(..) | UserOp::Role(..) | UserOp::Logout(_) | UserOp::Remove(_) => Admin,
+            },
             Command::Update(op) => match op {
                 UpdateOp::Info => Viewer,
                 UpdateOp::Install | UpdateOp::Later => Admin,
@@ -1690,7 +1709,11 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             [k, r] if k.eq_ignore_ascii_case("LINK") && r.eq_ignore_ascii_case("READONLY") => Command::PairLink(Some(Role::Viewer)),
             [k, r, role] if k.eq_ignore_ascii_case("LINK") && r.eq_ignore_ascii_case("ROLE") => Command::PairLink(Some(Role::given(role)?)),
             [k, ..] if k.eq_ignore_ascii_case("LINK") => return Err(Refusal::Bad),
-            [k, password, name] if k.eq_ignore_ascii_case("PASSWORD") => Command::PairPassword(Secret(password.clone()), name.clone()),
+            [k, password, name] if k.eq_ignore_ascii_case("PASSWORD") => Command::PairPassword(Secret(password.clone()), name.clone(), None),
+            [k, password, name, u, user] if k.eq_ignore_ascii_case("PASSWORD") && u.eq_ignore_ascii_case("USER") => {
+                Command::PairPassword(Secret(password.clone()), name.clone(), Some(user.clone()))
+            }
+            [k, _, _, u] if k.eq_ignore_ascii_case("PASSWORD") && u.eq_ignore_ascii_case("USER") => return Err(Refusal::Missing),
             [k, rest @ ..] if k.eq_ignore_ascii_case("PASSWORD") => return Err(if rest.len() < 2 { Refusal::Missing } else { Refusal::Bad }),
             // a link's code says itself what the screen may do, and needs no name
             [code] if is_code(code) => Command::Pair(PairWith { pin: code.clone(), name: "Device".into(), readonly: false }),
@@ -1705,6 +1728,20 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 Command::Pair(PairWith { pin: pin.clone(), name: name.clone(), readonly })
             }
         },
+        "USER" => {
+            let at = |i: usize| p.get(i).cloned().ok_or(Refusal::Missing);
+            let (op, n) = match at(0)?.to_ascii_uppercase().as_str() {
+                "LIST" => (UserOp::List, 1),
+                "ADD" => (UserOp::Add(at(1)?, Role::read(&at(2)?)?, Secret(at(3)?)), 4),
+                "ROLE" => (UserOp::Role(at(1)?, Role::read(&at(2)?)?), 3),
+                "PASSWORD" => (UserOp::Password(at(1)?, Secret(at(2)?), p.get(3).cloned().map(Secret)), 4),
+                "LOGOUT" => (UserOp::Logout(at(1)?), 2),
+                "REMOVE" => (UserOp::Remove(at(1)?), 2),
+                _ => return Err(Refusal::Bad),
+            };
+            none_after(n)?;
+            Command::User(op)
+        }
         "PASSWORD" => {
             none_after(1)?;
             Command::Password(match p.first() {
@@ -2530,7 +2567,24 @@ mod tests {
         assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC").cmd, code("Device"));
         assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC iPhone").cmd, code("iPhone"));
         assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC iPhone READONLY").cmd, Err(Refusal::Bad), "the code says that");
-        assert_eq!(parse(r#"PAIR password "puck 4 night" Desk"#).cmd, Ok(Command::PairPassword(Secret("puck 4 night".into()), "Desk".into())));
+        assert_eq!(parse(r#"PAIR password "puck 4 night" Desk"#).cmd, Ok(Command::PairPassword(Secret("puck 4 night".into()), "Desk".into(), None)));
+        assert_eq!(
+            parse(r#"PAIR PASSWORD "puck 4 night" Desk user "Anna B""#).cmd,
+            Ok(Command::PairPassword(Secret("puck 4 night".into()), "Desk".into(), Some("Anna B".into())))
+        );
+        assert_eq!(parse("PAIR PASSWORD a Desk USER").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("PAIR PASSWORD a Desk AS Anna").cmd, Err(Refusal::Bad));
+        let secret = |s: &str| Secret(s.into());
+        assert_eq!(parse("USER list").cmd, Ok(Command::User(UserOp::List)));
+        assert_eq!(parse(r#"USER ADD Anna dj "puck 4""#).cmd, Ok(Command::User(UserOp::Add("Anna".into(), Role::Dj, secret("puck 4")))));
+        assert_eq!(parse("USER ROLE Anna ADMIN").cmd, Ok(Command::User(UserOp::Role("Anna".into(), Role::Admin))));
+        assert_eq!(parse("USER PASSWORD Anna new").cmd, Ok(Command::User(UserOp::Password("Anna".into(), secret("new"), None))));
+        assert_eq!(parse("USER PASSWORD Anna new old").cmd, Ok(Command::User(UserOp::Password("Anna".into(), secret("new"), Some(secret("old"))))));
+        assert_eq!(parse("USER LOGOUT Anna").cmd, Ok(Command::User(UserOp::Logout("Anna".into()))));
+        assert_eq!(parse("USER REMOVE Anna").cmd, Ok(Command::User(UserOp::Remove("Anna".into()))));
+        for (l, e) in [("USER", Refusal::Missing), ("USER ADD Anna DJ", Refusal::Missing), ("USER GIVE Anna", Refusal::Bad), ("USER REMOVE a b", Refusal::Bad)] {
+            assert_eq!(parse(l).cmd, Err(e), "{l}");
+        }
         assert_eq!(parse("PAIR PASSWORD x").cmd, Err(Refusal::Missing));
         assert_eq!(parse("PAIR PASSWORD x y READONLY").cmd, Err(Refusal::Bad));
         assert_eq!(parse("PASSWORD").cmd, Ok(Command::Password(PasswordOp::Info)));

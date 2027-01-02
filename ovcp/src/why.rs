@@ -6,7 +6,7 @@
 use ovdj_names::{Message, msg};
 
 use crate::core::{Core, Run, streams};
-use crate::line::{Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, VenueOp, name_ok};
+use crate::line::{UserOp, Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, VenueOp, name_ok};
 use crate::words::MAX_MIX;
 
 /// The lanes a command names.
@@ -98,6 +98,9 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             _ => None,
         },
         404 => match cmd {
+            Command::User(UserOp::Role(name, _) | UserOp::Password(name, ..) | UserOp::Logout(name) | UserOp::Remove(name)) => {
+                Some(msg!("refused.no_user", user = short(name)))
+            }
             Command::HandOver(a, then) => {
                 let to = then.or_else(|| lane(*a)?.then)?.lane;
                 Some(msg!("lane.nothing_to_go_to", lane = name(*a), to = name(to)))
@@ -206,7 +209,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             } else {
                 msg!("refused.pin")
             }),
-            Command::PairPassword(_, name) if name_ok(name).is_none() => Some(msg!("refused.name")),
+            Command::PairPassword(_, name, _) if name_ok(name).is_none() => Some(msg!("refused.name")),
             Command::Hello { .. } => Some(msg!("refused.version", version = crate::PROTOCOL)),
             _ => None,
         },
@@ -216,7 +219,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::Update(_) => Some(msg!("refused.no_kit_update")),
             Command::OutputLevel(_) => Some(msg!("refused.no_kit_level")),
             Command::PairLink(_) => Some(msg!("refused.no_kit_link")),
-            Command::Keep(..) | Command::Password(_) => Some(msg!("refused.no_kit_lease")),
+            Command::Keep(..) | Command::Password(_) | Command::User(_) => Some(msg!("refused.no_kit_lease")),
             Command::PairPassword(..) => Some(msg!("refused.password_way")),
             Command::Streaming(StreamingOp::Service(_, ServiceOp::Keep(_))) => Some(msg!("refused.no_kit_login")),
             _ => None,
