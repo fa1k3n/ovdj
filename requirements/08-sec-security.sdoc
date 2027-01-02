@@ -273,7 +273,7 @@ CARRIED_OUT_BY: RP-248
 VERIFIED_BY: packaging/kit/test.sh; G18 step 4; G18 step 6; G18 step 7; G18 step 10
 RELATIONS:
 - TYPE: Child
-  VALUE: KT-56
+  VALUE: KT-57
 
 [REQUIREMENT]
 UID: SEC-18

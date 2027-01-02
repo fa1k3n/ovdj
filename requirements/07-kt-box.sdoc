@@ -572,7 +572,7 @@ CARRIED_OUT_BY: RP-227
 VERIFIED_BY: packaging/kit/test_empty.py; packaging/kit/image/test-empty.sh; packaging/kit/test_panel.py; G15 step 1; G15 step 2; G15 step 3; G15 step 5
 
 [REQUIREMENT]
-UID: KT-56
+UID: KT-57
 STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T, D

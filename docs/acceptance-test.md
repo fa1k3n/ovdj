@@ -2671,7 +2671,7 @@ with a number higher than the box's. Only the checks of the key and of the signa
 
 ### G18. Reset the logins **[HW] [2 PC]**
 
-Covers: RP-248, KT-56, SEC-72
+Covers: RP-248, KT-57, SEC-72
 Needs: the box as in G12, with a song of your own, a saved session, a game type of your own, a Spotify Client ID, an Engine password, a user, a paired phone, OV DJ Desktop on a laptop that is paired with it, and an `admin` password.
 It has been tried in parts only, with a made-up display and button, and with a real Engine in a container; never on a box. G15 is the test of the other reset.
 
