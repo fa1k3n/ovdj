@@ -16,7 +16,7 @@ Column {
             y: 4; width: parent.width; spacing: 10
             Row { spacing: 8
                 Repeater {
-                    model: [["lcars", qsTr("LCARS")], ["solarized-dark", qsTr("Solarized Dark")], ["solarized-light", qsTr("Solarized Light")]]
+                    model: [["lcars", qsTr("LCARS")], ["solarized-dark", qsTr("Dark")], ["solarized-light", qsTr("Light")]]
                     Btn { required property var modelData
                           objectName: "deck-skin-" + modelData[0]; text: modelData[1]; height: 32
                           kind: d.set.skin === modelData[0] ? "acc" : ""
