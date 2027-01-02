@@ -1266,7 +1266,7 @@ impl Hub {
                     if let Some((ovcp, web)) = secure {
                         v["secure"] = json!({"ovcp": ovcp, "web": web});
                     }
-                    if let Some((has, users)) = password.filter(|_| role.is_none()) {
+                    if let Some((has, users)) = password {
                         v["password"] = has.into();
                         v["users"] = users.into();
                     }
@@ -1382,6 +1382,9 @@ impl Hub {
                 }
             }
             Command::PairPassword(..) if !self.clients.get(&id).is_some_and(|c| c.desk) => vec![format!("501 {name} FAILED")],
+            Command::PairPassword(password, screen, Some(user)) if user.to_lowercase() == pair::FIRST.to_lowercase() => {
+                self.run(id, req, name, Command::PairPassword(password, screen, None), now, fx, out)
+            }
             Command::PairPassword(password, screen, user) => {
                 match self.pairing.try_password(user.as_deref(), &screen, &self.clients[&id].from, now) {
                     Ok(against) => {
@@ -1994,7 +1997,7 @@ impl Hub {
                 if !pair::name_ok(&user) {
                     return refused(self, msg!("refused.name"));
                 }
-                if self.pairing.user(&user).is_some() {
+                if self.pairing.is_taken(&user) {
                     return refused(self, msg!("refused.user_taken"));
                 }
                 Ok(NewPassword { new, old: None, whose: Whose::New(user, role) })
@@ -5918,6 +5921,7 @@ mod tests {
         // a name is taken in small letters too, and a password is asked as much of as the engine's
         for (l, why) in [
             ("USER ADD anna DJ puck-4-night", "403 USER ERROR another user has that name"),
+            ("USER ADD admin DJ puck-4-night", "403 USER ERROR another user has that name"),
             ("USER ADD Cia DJ short", "403 USER ERROR a password has 8 to 128 characters"),
             ("USER REMOVE Cia", "404 USER ERROR no user is called Cia"),
         ] {
@@ -6025,6 +6029,9 @@ mod tests {
             let out = h.line(id, &format!("PAIR PASSWORD puck-7-night {name}"), 0);
             assert_eq!(worked(&mut h, out, Done::Ok)[0], "201 PAIR OK");
         }
+        let (named, asked) = (desk(&mut h), "PAIR PASSWORD puck-7-night Named USER admin");
+        let out = h.line(named, asked, 0);
+        assert!(worked(&mut h, out, Done::Ok)[1].contains(r#""role":"admin""#), "its name may be said");
         set(&mut h, first, "e");
         assert!(h.let_in(first) && !h.let_in(other) && h.let_in(anna) && h.let_in(admin), "the Admin came by a PIN");
         h.line(admin, "PASSWORD NONE", 0);

@@ -642,9 +642,13 @@ impl Pairing {
         self.users.iter().find(|u| u.name.to_lowercase() == name.to_lowercase())
     }
 
+    pub fn is_taken(&self, name: &str) -> bool {
+        name.to_lowercase() == FIRST.to_lowercase() || self.user(name).is_some()
+    }
+
     /// 403: a name that is taken, or is none.
     pub fn add_user(&mut self, name: &str, role: Role, password: Hashed) -> Result<(), u16> {
-        if !name_ok(name) || self.user(name).is_some() {
+        if !name_ok(name) || self.is_taken(name) {
             return Err(403);
         }
         self.users.push(User { name: name.into(), role, password, last_seen: None });
@@ -960,6 +964,9 @@ impl Pairing {
 }
 
 const LONGEST_NAME: usize = 60;
+
+/// Whoever logs in with the engine's password may say this name, or none: no user has it.
+pub const FIRST: &str = "Admin";
 
 pub fn name_ok(name: &str) -> bool {
     (1..=LONGEST_NAME).contains(&name.chars().count()) && !name.chars().any(char::is_control)

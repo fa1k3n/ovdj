@@ -19,7 +19,7 @@ Panel {
         id: col
         width: parent.width; spacing: 10
         Txt { objectName: "password-state"; width: parent.width; px: 14; color: Rink.ink; wrapMode: Text.WordWrap; elide: Text.ElideNone
-              text: Paired.hasPassword ? qsTr("Set. Computers with %1 pair with it. Those that are paired stay so when it is changed.").arg(Names.desktop)
+              text: Paired.hasPassword ? qsTr("Set. It is the first Admin's: a computer with %1 logs in with it, without a name. When it is changed, the others that came by it are logged out.").arg(Names.desktop)
                                        : qsTr("None. With one, your other computers with %1 pair without a PIN, and stay paired.").arg(Names.desktop) }
         Row { visible: !p.edits; spacing: 8
             Btn { objectName: "password-change"; height: 32; text: Paired.hasPassword ? qsTr("Change…") : qsTr("Choose one…"); onClicked: p.begin() }
