@@ -674,6 +674,47 @@ async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused(
     assert_eq!(forged.next().await, "503 HELLO FAILED");
 }
 
+/// As a phone does, over the WebSocket: each role pairs, stays connected, and is let in again by its token when its page is loaded anew.
+/// Requirements: RP-245.
+#[tokio::test]
+async fn a_phone_of_each_role_stays_connected_and_comes_back() {
+    let net = Net::new(Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {})))
+        .with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
+    tokio::spawn(serve(net, tcp, ws, None));
+    let own = format!("http://{ws_at}");
+    let mut local = TcpScreen::new(tcp_at).await;
+    for (role, pin_for) in [("admin", "PAIR"), ("dj", "PAIR ROLE DJ"), ("volunteer", "PAIR ROLE VOLUNTEER"), ("viewer", "PAIR ROLE VIEWER")] {
+        let json = |l: String| serde_json::from_str::<serde_json::Value>(&l).unwrap();
+        local.send(&format!("{pin_for}\r\n")).await;
+        assert_eq!(local.next().await, "201 PAIR OK");
+        let pin = json(local.next().await)["pin"].as_str().unwrap().to_string();
+        let mut phone = WsScreen::from_elsewhere(ws_at, Some(&own)).await.unwrap();
+        phone.send(&format!("REQ p PAIR {pin} {role}")).await;
+        assert_eq!(phone.next().await, "RES p 201 PAIR OK");
+        let paired = json(phone.next().await);
+        assert_eq!(paired["role"], role);
+        let token = paired["token"].as_str().unwrap();
+        for page in 0..2 {
+            // what the page sends at its start, and then its heartbeat
+            phone.send(&format!("HELLO 0.1 {role} TOKEN {token}")).await;
+            assert_eq!(phone.next().await, "201 HELLO OK", "{role} {page}");
+            assert_eq!(json(phone.next().await)["role"], role);
+            for (cmd, reply) in [("SUBSCRIBE", "201"), ("MESSAGES IDS", "202"), ("PING", "")] {
+                let req = format!("{page}{}", cmd.len());
+                phone.send(&format!("REQ {req} {cmd}")).await;
+                let res = format!("RES {req} {reply}");
+                while !phone.next().await.starts_with(&res) {}
+            }
+            if page == 0 {
+                phone = WsScreen::from_elsewhere(ws_at, Some(&own)).await.unwrap();
+            }
+        }
+    }
+}
+
 /// How long it is to a device and back is measured on both ways in, and forgotten when it goes; the computer's own have none.
 /// Requirements: RP-229.
 #[tokio::test]

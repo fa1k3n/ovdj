@@ -311,6 +311,7 @@ model {
   engineCode.hub.hub -[uses]-> engineCode.rules.game
   engineCode.hub.hub -[uses]-> engineCode.rules.gametype
   engineCode.hub.hub -[uses]-> engineCode.rules.health
+  engineCode.hub.hub -[uses]-> engineCode.rules.lately
   engineCode.hub.hub -[uses]-> engineCode.rules.loan
   engineCode.hub.hub -[uses]-> engineCode.rules.pair
   engineCode.hub.hub -[uses]-> engineCode.rules.playlog

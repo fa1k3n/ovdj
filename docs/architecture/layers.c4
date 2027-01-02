@@ -253,6 +253,12 @@ model {
         }
         description 'How long a box keeps a Spotify login'
       }
+      lately = module 'lately.rs' {
+        metadata {
+          path 'ovcp/src/lately.rs'
+        }
+        description 'Who has just paired, for one that did not hear of it'
+      }
       state = module 'state.rs' {
         metadata {
           path 'ovcp/src/state.rs'

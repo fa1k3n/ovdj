@@ -132,6 +132,7 @@ Item {
         // another device is let in, and this computer forgotten (#208); this one's PIN is asked for in PinDialog (#732)
         // the whole code is seen, also on a small laptop
         LetInPanel { id: letIn; width: parent.width; open: v.here && v.visible && v.tab === "server" && v.part === "connection"; onHeightChanged: if (LetIn.open) Qt.callLater(() => flick.contentY = Math.max(0, letIn.mapToItem(flick.contentItem, 0, letIn.height).y + 14 - flick.height)) }
+        UsersPanel { width: parent.width; visible: Ovcp.admin && Paired.lends }
         EnginePassword { width: parent.width; visible: Ovcp.admin && Paired.lends }
         }
         }

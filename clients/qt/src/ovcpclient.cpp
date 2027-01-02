@@ -397,9 +397,11 @@ void OvcpClient::hello() {
                 const QString a = m.ok() ? m.json().value("access").toString() : QString();
                 const QJsonValue password = m.ok() ? m.json().value("password") : QJsonValue();
                 m_lends = password.isBool();
-                m_takesPassword = password.toBool();
+                const bool took = std::exchange(m_takesPassword, password.toBool() || (m.ok() && m.json().value("users").toBool()));
                 m_soundPort = quint16(m.ok() ? m.json().value("sound").toInt() : 0);
                 setRights(a.isEmpty() ? "full" : a, m.ok() ? m.json() : QJsonObject());
+                if (took != m_takesPassword)
+                    emit accessChanged();
                 if (m_access != "none")
                     begin();
             });
@@ -422,7 +424,9 @@ void OvcpClient::setRights(const QString &access, const QJsonObject &said) {
     if (role.isEmpty()) // a server from before the roles: full access was for everything but the list of what was played
         role = access == "full" ? "admin" : access == "readonly" ? "viewer" : "";
     const bool admin = said.value("admin").toBool() || (said.contains("role") && role == "admin");
-    const bool same = access == m_access && m_pairError.isEmpty(), other = role != m_role || admin != m_admin;
+    const QString user = said.value("user").toString();
+    const bool same = access == m_access && m_pairError.isEmpty(), other = role != m_role || admin != m_admin || user != m_user;
+    m_user = user;
     m_role = role;
     m_hasRoles = said.contains("role");
     m_admin = admin;
@@ -497,7 +501,7 @@ void OvcpClient::pair(const QString &pin) {
         refused(tr("Not connected."));
 }
 
-void OvcpClient::pairByPassword(const QString &password) {
+void OvcpClient::pairByPassword(const QString &password, const QString &user) {
     const auto refused = [this](const QString &why) {
         setAccess(m_access, why);
         emit pairRefused();
@@ -505,11 +509,16 @@ void OvcpClient::pairByPassword(const QString &password) {
     // that is a port of OV DJ Desktop's own, and never in plain text
     if (!m_secure)
         return refused(tr("Not connected."));
-    const QString id = request("PAIR PASSWORD " + OvcpLine::quote(password) + " " + OvcpLine::quote(m_name), [refused](const OvcpMessage &m) {
+    const QString id = request("PAIR PASSWORD " + OvcpLine::quote(password) + " " + OvcpLine::quote(paired() ? pairedName() : m_name) +
+                                   (user.isEmpty() ? QString() : " USER " + OvcpLine::quote(user)),
+                               [refused, user](const OvcpMessage &m) {
         if (m.code == 503)
             refused(tr("Too many wrong passwords. It is closed for a while, at most an hour. A PIN still works."));
-        else if (!m.ok())
-            refused(tr("Wrong password."));
+        else if (m.refusal == "refused.last_admin") {
+            const QString why = OvcpLine::refusalReason(m.head);
+            refused(why.at(0).toUpper() + why.mid(1) + ".");
+        } else if (!m.ok())
+            refused(user.isEmpty() ? tr("Wrong password.") : tr("Wrong name or password."));
     });
     if (id.isEmpty())
         refused(tr("Not connected."));
@@ -647,7 +656,7 @@ QString OvcpClient::send(const QString &line, Callback done, bool keepalive) {
         m_check.start();
     // a venue's list is hundreds of kB: the terminal shows its beginning
     static const QString name = "(?:\"(?:[^\"\\\\]|\\\\.)*\"|[^\\s\"]+)";
-    static const QRegularExpression secret("^(\\s*(?:REQ\\s+\\S+\\s+)?(?:HELLO\\s.*\\sTOKEN\\s+|PAIR\\s+PASSWORD\\s+|PASSWORD\\s+(?!NONE\\s*$)|"
+    static const QRegularExpression secret("^(\\s*(?:REQ\\s+\\S+\\s+)?(?:HELLO\\s.*\\sTOKEN\\s+|PAIR\\s+PASSWORD\\s+|USER\\s+(?:ADD|PASSWORD)\\s+|PASSWORD\\s+(?!NONE\\s*$)|"
                                            "NETWORK\\s+(?:OWN|JOIN)\\s+" + name + "\\s+(?!COUNTRY\\s+\\S+\\s*$)|"
                                            // a name that cannot be read, as with its closing quote missing: all of it
                                            "NETWORK\\s+(?:OWN|JOIN)\\s+(?!" + name + "(?:\\s|$))))\\S.*$", QRegularExpression::CaseInsensitiveOption);
@@ -696,6 +705,7 @@ void OvcpClient::handle(OvcpMessage m) {
         m.body = {QString::fromUtf8(QJsonDocument(shown).toJson(QJsonDocument::Compact))};
         setRights(shown.value("readonly").toBool() ? "readonly" : "full", shown);
         begin();
+        emit letIn();
     }
     emit received(m);
     // from here on in the language chosen (#259); the terminal has it as it came
@@ -780,6 +790,8 @@ void OvcpClient::applyEvent(const QString &name, QJsonObject body) {
     } else if (name == "ROLE" && !pairedName().isEmpty() && body.value("name") == pairedName()) {
         // On the server's own machine it is an Admin whatever is said of its name: the server knows.
         hello();
+    } else if (name == "PASSWORD" || name == "USER") {
+        hello(); // whether somebody can log in here with a password
     } else if (name == "ADMIN" && !pairedName().isEmpty() && body.value("name") == pairedName()) {
         // On the server's own machine it is one whatever is said of its name: the server knows.
         request("PLAYLOG", [this](const OvcpMessage &m) { setAdmin(m.ok()); });

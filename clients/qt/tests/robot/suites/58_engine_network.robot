@@ -93,6 +93,10 @@ Louder From The Headphones Asks First
     The Sound Card Should Have Been Told    headphones    2
     Choose Level    line+4
     Text Should Be    output-level-yes    Change to Line (+4)
+    # the list has what is on until the answer is yes (#912)
+    Text Should Be    output-level    Headphones
+    Text Should Contain    output-level-says    earbuds
+    Text Should Be    output-level-ask    Louder: take the earbuds off first
     Take Screenshot    output-level-louder
     The Sound Card Should Have Been Told    headphones    2
     Click    output-level-no
@@ -102,6 +106,29 @@ Louder From The Headphones Asks First
     Click    output-level-yes
     Text Should Contain    output-level-says    most small mixers    5s
     The Sound Card Should Have Been Told    line-10    3
+
+While Music Plays Every Step Up Asks First
+    [Documentation]    #912: one slip in the list, and the arena was suddenly much louder.
+    [Tags]    DC-186
+    Other Client Sends    LOADBG 1-60 goals/rock-the-rink
+    Other Client Sends    PLAY 1-60
+    Should Be Visible    now-bar
+    Choose Level    line+4
+    Text Should Be    output-level-ask    Music plays, and this is louder
+    Text Should Be    output-level    Line (−10)
+    Take Screenshot    output-level-playing
+    Click    output-level-no
+    Should Not Be Visible    output-level-ask
+    Choose Level    mic
+    Text Should Be    output-level    Mic (−40)    5s
+    Should Not Be Visible    output-level-ask
+    Choose Level    line-10
+    Text Should Be    output-level-ask    Music plays, and this is louder
+    Text Should Be    output-level    Mic (−40)
+    Click    output-level-yes
+    Text Should Be    output-level    Line (−10)    5s
+    The Sound Card Should Have Been Told    line-10    5
+    Other Client Sends    STOP 1-60
 
 Another Device Changes It
     [Tags]    DC-186    RP-230

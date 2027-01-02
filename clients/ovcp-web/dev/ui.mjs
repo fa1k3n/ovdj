@@ -1281,10 +1281,10 @@ try {
     const c3 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ, locale: 'sv-SE' });
     const p = await c3.newPage(), lost = {};
     p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
-    const blink = ['names.js', 'health.js', 'sound.js', 'more.js', 'free.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
+    const blink = ['names.js', 'health.js', 'sound.js', 'more.js', 'free.js', 'asking.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
     for (const f of blink) await p.route('**/' + f, r => { lost[f] = (lost[f] || 0) + 1; return lost[f] <= 2 ? r.abort('internetdisconnected') : r.continue(); });
     await p.goto(BASE + '/');
-    await p.waitForSelector('#conn.ok', { timeout: 15000 });
+    await p.waitForSelector('#conn.ok', { timeout: 30000 });   // the scripts come one after the other, and each is away for 2 s
     assert.equal(await p.textContent('#conn'), JSON.parse(fs.readFileSync(new URL('../lang/web.sv.json', import.meta.url), 'utf8')).Connected, 'in the language of the screen');
     await p.waitForFunction(() => [...document.styleSheets].some(s => { try { return /style\.css/.test(s.href) && s.cssRules.length > 10; } catch { return false; } }));   // one that failed cannot be read
     assert.deepEqual(blink.map(f => lost[f]), blink.map(() => 3));

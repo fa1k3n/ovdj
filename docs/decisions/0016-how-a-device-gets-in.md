@@ -36,17 +36,24 @@ The owner's, of 2026-12-31, on the four issues.
 |---|---|---|---|
 | **PIN**, read at the box or on an Admin's device | Yes | Yes | By the role it gives |
 | **QR code**, on an Admin's device, or on the box's display | No | Yes, one phone for each code | By the role it gives |
-| **Engine password** | Yes | **No** | Until it is forgotten |
+| **Engine password** | Yes | **No** | Until it is forgotten, or the password is changed |
+| **A user's name and password** | Yes | **No** | Until it is forgotten, or the password is changed |
 
 - **The password is for OV DJ Desktop only** (#763). It is taken only on OV DJ Desktop's own connection, the encrypted port 5273, and never on the web
   screen's. It is set in OV DJ Desktop, in the guide of the first start or in Setup › OV DJ Engine, and goes when the box is emptied. Five wrong
-  tries close the password for a while, and not the PIN. To change or remove it forgets nobody.
+  tries close the password for a while, and not the PIN. To change or remove it logs out those who came by it, but not the one who changes it
+  (#925, the owner's of 2027-01-01: a password is mostly changed because somebody should not be in any more; until then it forgot nobody).
 - **A QR code is a PIN that nobody has to type** (#764): for one phone, and for 5 minutes at most.
 - **A Volunteer or a Viewer is let in for 6 hours** (#770), with no setting for it. An Admin can keep one for good, and undo that.
   A device is never thrown out while it is in use: it is forgotten when it has been away for 15 minutes, so that a phone in a pocket is not.
 - **Only an Admin lets in, keeps and forgets** (#830): a visitor's phone cannot make itself stay, nor let others in.
 - **The PIN or the code carries the role** (#846, the owner's of 2027-01-01): DJ, Volunteer or Viewer, chosen by the Admin who shows it. A DJ stays until
   forgotten. The box's own PIN and code make an Admin while there is none, and Volunteers after that. The Engine password makes an Admin.
+- **Users have a name and a password of their own** (#925), for OV DJ Desktop, by the same door and under the same rules as the Engine password, which is
+  the first Admin's. The role is the user's, on each computer where they are logged in. The log says by user who did what to the devices, the users, the
+  passwords, the network, the venues and updates, and not each song.
+- **An Admin user who is not logged in anywhere is no Admin that is left** (#925): nobody knows that they remember the password. But while there is
+  one, or an Engine password, the box's own PIN and code make nobody an Admin, or whoever stands at the box would take it over.
 - **There is always an Admin.** The only one can be forgotten or changed on the box itself alone.
 - **While the box is off without internet the 6 hours stand still**, as it does not know how long it was off.
 - **Both apps list the devices** (#768), each with its time and how it came, and forget any of them.
