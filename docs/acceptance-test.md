@@ -223,7 +223,8 @@ Needs: the standard game.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
 6. Press **Esc**. → The music fades out.
-7. Press **Home goal** past its last song. → Its first song is next again: a shortcut does not run out of songs.
+7. Press **Home goal** past its last song, with two seconds between the presses. → Its first song is next again: a shortcut does not run out
+   of songs.
 8. Double-click **Break music**. → It plays, and plays on (#902). Press it again after two seconds. → It fades out.
 
 ### A5. A goal covers the break music, which comes back
@@ -375,7 +376,7 @@ one with the headphones is PFL: see A30.
    the same in words.
 2. Switch the first on for **Home goal**. → The double arrow is there too. Play it to the end of a song. → The next follows by itself.
    Switch it off.
-3. Go to **Covers**. Switch on the second (random order) for **Home goal**. Play and stop it three times. → The order is random,
+3. Go to **Covers**. Switch on the second (random order) for **Home goal**. Play and stop it three times, with two seconds between the presses. → The order is random,
    but no song comes twice. The songs do not move in the Set list.
 4. Switch it off. The third (start over) is on already. Play past the last song. → It begins again. Switch it off and play past the last
    song. → "Nothing cued". Switch it on again.
