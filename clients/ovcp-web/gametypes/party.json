@@ -4,12 +4,12 @@
   "name": "Party",
   "description": "An evening without a game: six lanes from calm to full speed, each round and round in any order, and a countdown. Each covers the one below, which comes back when it is stopped. No songs yet: add your own, or a playlist, in the Set list. Spotify is for private listening.",
   "lanes": [
-    {"lane": "1-10", "name": "Afterglow", "color": "#6fb3f0", "icon": "star", "resume": true, "auto": true, "mix": 0, "loop": true, "shuffle": true, "clips": []},
-    {"lane": "1-20", "name": "Mingle", "color": "#5fe0d4", "icon": "crowd", "resume": true, "auto": true, "mix": 0, "loop": true, "shuffle": true, "clips": []},
-    {"lane": "1-30", "name": "Groove", "color": "#4ad07a", "icon": "loop", "resume": true, "auto": true, "mix": 0, "loop": true, "shuffle": true, "clips": []},
-    {"lane": "1-40", "name": "Sing-along", "color": "#f0c94a", "icon": "mic", "resume": true, "auto": true, "mix": 0, "loop": true, "shuffle": true, "clips": []},
-    {"lane": "1-50", "name": "Party", "color": "#f0a050", "icon": "music", "resume": true, "auto": true, "mix": 0, "loop": true, "shuffle": true, "clips": []},
-    {"lane": "1-60", "name": "Peak", "color": "#f08a6a", "icon": "bolt", "resume": true, "auto": true, "mix": 0, "loop": true, "shuffle": true, "clips": []},
+    {"lane": "1-10", "name": "Afterglow", "color": "#6fb3f0", "icon": "star", "resume": true, "auto": true, "mix": {"beat": 8, "length": 2000}, "loop": true, "shuffle": true, "clips": []},
+    {"lane": "1-20", "name": "Mingle", "color": "#5fe0d4", "icon": "crowd", "resume": true, "auto": true, "mix": {"beat": 8, "length": 2000}, "loop": true, "shuffle": true, "clips": []},
+    {"lane": "1-30", "name": "Groove", "color": "#4ad07a", "icon": "loop", "resume": true, "auto": true, "mix": {"beat": 8, "length": 2000}, "loop": true, "shuffle": true, "clips": []},
+    {"lane": "1-40", "name": "Sing-along", "color": "#f0c94a", "icon": "mic", "resume": true, "auto": true, "mix": {"beat": 8, "length": 2000}, "loop": true, "shuffle": true, "clips": []},
+    {"lane": "1-50", "name": "Party", "color": "#f0a050", "icon": "music", "resume": true, "auto": true, "mix": {"beat": 8, "length": 2000}, "loop": true, "shuffle": true, "clips": []},
+    {"lane": "1-60", "name": "Peak", "color": "#f08a6a", "icon": "bolt", "resume": true, "auto": true, "mix": {"beat": 8, "length": 2000}, "loop": true, "shuffle": true, "clips": []},
     {"lane": "1-90", "name": "Countdown", "color": "#a99cf0", "icon": "clock", "resume": false, "auto": true, "mix": 0, "loop": false, "clips": []}
   ],
   "show": {"score": false, "clock": false},
